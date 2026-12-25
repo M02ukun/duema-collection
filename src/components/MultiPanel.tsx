@@ -92,10 +92,16 @@ export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister
 
   return (
     <div className="stack">
-      <label className={`btn file-btn ${busy ? 'disabled' : ''}`}>
-        まとめて撮る
-        <input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
-      </label>
+      <div className="row">
+        <label className={`btn primary file-btn grow ${busy ? 'disabled' : ''}`}>
+          📷 まとめて撮る
+          <input type="file" accept="image/*" capture="environment" onChange={onPhoto} hidden disabled={!!busy} />
+        </label>
+        <label className={`btn file-btn ${busy ? 'disabled' : ''}`}>
+          写真を選ぶ
+          <input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
+        </label>
+      </div>
       {busy && <p className="progress-line"><span className="spinner" />{busy}</p>}
       {error && <p className="error">{error}</p>}
       {items.length > 0 && (
