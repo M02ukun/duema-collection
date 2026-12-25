@@ -50,6 +50,14 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const [sel, setSel] = useState({ g: 0, c: 0 });
   /** ↑↓で候補選択に入った状態（この間だけ←→を刷の選択に使う。通常は文字カーソル移動） */
   const [kbdActive, setKbdActive] = useState(false);
+  /** 直前バーの同名刷列でキーボード選択している刷のid（nullなら直前に登録した刷） */
+  const [stripSelId, setStripSelId] = useState<string | null>(null);
+  /**
+   * 直前バーのキーボード操作が有効な状態。登録直後（検索語が空）に有効になり、
+   * ←→で別イラストを選んでEnterで追加できる。検索語を打ち始めるかEscで無効になる。
+   * 検索語がある間は候補選択（↑↓←→Enter）が優先される。
+   */
+  const [stripActive, setStripActive] = useState(false);
   const [manual, setManual] = useState<{ key: number; values: Partial<FormValues> } | null>(null);
 
   /**
@@ -59,14 +67,16 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
    */
   useEffect(() => {
     const strip = sameNameStripRef.current;
-    const cur = strip?.querySelector<HTMLElement>('.same-name-item.current');
+    // キーボード選択中は選択中の刷、そうでなければ直前に登録した刷が見えるようにする
+    const cur = strip?.querySelector<HTMLElement>('.same-name-item.kbd-selected')
+      ?? strip?.querySelector<HTMLElement>('.same-name-item.current');
     if (!strip || !cur) return;
     const pad = 8;
     const left = cur.offsetLeft;
     const right = left + cur.offsetWidth;
     if (left < strip.scrollLeft + pad) strip.scrollLeft = Math.max(0, left - pad);
     else if (right > strip.scrollLeft + strip.clientWidth - pad) strip.scrollLeft = right - strip.clientWidth + pad;
-  }, [lastAdded, query]);
+  }, [lastAdded, query, stripSelId, stripActive]);
 
   const nameIndex = useMemo(() => (cardDb ? new NameIndex(cardDb) : null), [cardDb]);
   const [whole, setWhole] = useState<'idle' | 'camera'>('idle');
@@ -191,6 +201,11 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
     await change(m, delta, delta < 0 || keepQuery);
     if (delta > 0) {
       setLastAdded(m);
+      setStripSelId(m.id);
+      // 検索語が空になる（最初から空、または登録で消える）ときだけ直前バーの
+      // キーボード操作を有効にする。検索語を残す設定で候補が残っている間は
+      // 候補選択を優先し、直前バー操作は無効のままにする。
+      setStripActive(!query || !keepQuery);
       if (!keepQuery) {
         setQuery('');
         setSel({ g: 0, c: 0 });
@@ -213,13 +228,48 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const selGroup = resultGroups[Math.min(sel.g, Math.max(0, resultGroups.length - 1))];
   const selCard = selGroup?.cards[Math.min(sel.c, Math.max(0, selGroup.cards.length - 1))];
 
-  /** 検索欄でのキーボード操作: ↑↓で候補、←→で刷、Enterで登録、Escでクリア */
+  /** 直前バーの同名刷列（別イラスト一覧）と、その中でキーボード選択している刷 */
+  const sameNameCards = useMemo(
+    () => (cardDb && lastAdded ? cardDb.sameName(lastAdded.name) : []),
+    [cardDb, lastAdded],
+  );
+  const stripSelCard = sameNameCards.find((c) => c.id === stripSelId) ?? lastAdded;
+
+  /** 直前バーの同名刷列の選択を左右に動かす（端では止まる） */
+  function moveStrip(d: number) {
+    if (sameNameCards.length < 2) return;
+    const cur = Math.max(0, sameNameCards.findIndex((c) => c.id === stripSelCard?.id));
+    const next = Math.min(sameNameCards.length - 1, Math.max(0, cur + d));
+    setStripSelId(sameNameCards[next].id);
+    setStripActive(true);
+  }
+
+  /**
+   * 検索欄でのキーボード操作。
+   * 検索語がある間: ↑↓で候補、←→で刷（↑↓で選択に入った後）、Enterで登録、Escでクリア。
+   * 検索語が空で直前バーが出ている間: ←→で直前バーの別イラストを選び、
+   * Enterで選択中の刷を1枚追加（追加後もそのまま続けられる）。Escで直前バー選択を解除。
+   * 検索語を打ち始めたら通常の検索・候補選択に戻る（onChangeで直前バー操作を無効化）。
+   */
   function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.nativeEvent.isComposing) return; // IME変換中のEnter等を誤爆しない
     if (e.key === 'Escape') {
       setQuery('');
       setSel({ g: 0, c: 0 });
       setKbdActive(false);
+      setStripActive(false);
+      return;
+    }
+    if (!query && lastAdded) {
+      // 直前バー操作。検索語が空なので←→の文字カーソル移動とは競合しない
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        if (sameNameCards.length < 2) return;
+        e.preventDefault();
+        moveStrip(e.key === 'ArrowRight' ? 1 : -1);
+      } else if (e.key === 'Enter' && stripActive && stripSelCard) {
+        e.preventDefault();
+        void changeFromSearch(stripSelCard, 1);
+      }
       return;
     }
     if (!resultGroups.length) return;
@@ -306,7 +356,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
             <div className="search-box">
               <IconSearch />
               <input type="search" ref={searchInputRef} value={query}
-                onChange={(e) => { setQuery(e.target.value); setSel({ g: 0, c: 0 }); setKbdActive(false); }}
+                onChange={(e) => { setQuery(e.target.value); setSel({ g: 0, c: 0 }); setKbdActive(false); setStripActive(false); }}
                 onKeyDown={onSearchKeyDown}
                 placeholder="カード名・パック番号で検索（断片や空白区切りでも可）" />
             </div>
@@ -318,18 +368,26 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
               登録後も検索語を残す
             </label>
             {lastAdded && !query && (
-              <div className="last-added-wrap">
+              <div className="last-added-wrap" onKeyDown={(e) => {
+                // Tabで直前バーのボタンにフォーカスがある場合も←→で選択を動かせるようにする。
+                // Enterはボタンの通常動作（クリック＝追加）に任せる。
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  moveStrip(e.key === 'ArrowRight' ? 1 : -1);
+                  searchInputRef.current?.focus({ preventScroll: true });
+                }
+              }}>
                 <div className="last-added">
                   <span>直前: {lastAdded.name}（{lastAdded.set} {lastAdded.no}）所持{owned?.get(lastAdded.id) ?? 0}枚</span>
-                  <button className="btn small" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
+                  <button className="btn small" title="Enterでも追加できます" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
                 </div>
-                {cardDb.sameName(lastAdded.name).length > 1 && (
+                {sameNameCards.length > 1 && (
                   <>
-                    <p className="hint same-name-hint">同じカードの別イラストも、タップで1枚追加できます</p>
+                    <p className="hint same-name-hint">同じカードの別イラストも、←→で選んでEnter（またはタップ）で1枚追加できます。Escで選択解除</p>
                     <div className="same-name-strip" ref={sameNameStripRef}>
-                      {cardDb.sameName(lastAdded.name).map((c) => (
+                      {sameNameCards.map((c) => (
                         <button key={c.id} type="button"
-                          className={`same-name-item${c.id === lastAdded.id ? ' current' : ''}`}
+                          className={`same-name-item${c.id === lastAdded.id ? ' current' : ''}${stripActive && c.id === stripSelCard?.id ? ' kbd-selected' : ''}`}
                           title={`${c.name}（${c.set} ${c.no}）を1枚追加`}
                           onClick={() => void changeFromSearch(c, 1)}>
                           <CardThumb card={c} fallback={<span className="same-name-fallback">{c.set}</span>} />
