@@ -13,6 +13,8 @@ type SortKey = 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power';
 const SORT_LABELS: Record<SortKey, string> = {
   cost: 'コスト', name: '名前', createdAt: '登録日', count: '枚数', number: 'パック・番号', power: 'パワー',
 };
+const GRID_COLS = ['auto', '2', '3', '4', '5', '6'] as const;
+type GridCols = typeof GRID_COLS[number];
 type CivMode = 'any' | 'all' | 'mono' | 'multi';
 
 const collator = new Intl.Collator('ja');
@@ -47,6 +49,17 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   const setView = (v: 'grid' | 'list') => {
     setViewState(v);
     try { localStorage.setItem('view', v); } catch { /* 保存できなくても問題ない */ }
+  };
+  // イラスト表示の列数。'auto' は従来どおり画面幅に合わせる（スマホ≒3列、PC幅≒6列）
+  const [gridCols, setGridColsState] = useState<GridCols>(() => {
+    try {
+      const v = localStorage.getItem('gridCols');
+      return (GRID_COLS as readonly string[]).includes(v ?? '') ? (v as GridCols) : 'auto';
+    } catch { return 'auto'; }
+  });
+  const setGridCols = (v: GridCols) => {
+    setGridColsState(v);
+    try { localStorage.setItem('gridCols', v); } catch { /* 保存できなくても問題ない */ }
   };
 
   const types = useMemo(() => {
@@ -203,6 +216,11 @@ export function CollectionList({ notify, st, onOpenPlace }: {
             <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="イラストで表示">▦</button>
             <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} aria-label="リストで表示">☰</button>
           </span>
+          {view === 'grid' && (
+            <select className="cols-select" value={gridCols} onChange={(e) => setGridCols(e.target.value as GridCols)} aria-label="1行に並べる枚数">
+              {GRID_COLS.map((c) => <option key={c} value={c}>{c === 'auto' ? '列:自動' : `${c}列`}</option>)}
+            </select>
+          )}
           <span className="summary">{totalKinds}種 / {totalCount}枚</span>
         </div>
       </section>
@@ -211,7 +229,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
         <p className="empty">カードがありません</p>
       )}
       {view === 'grid' ? (
-        <ul className="card-grid">
+        <ul className={gridCols === 'auto' ? 'card-grid' : `card-grid cols-${gridCols}`}>
           {list.map((c) => {
             const url = cardImageUrl(c);
             return (
