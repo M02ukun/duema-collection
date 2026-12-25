@@ -122,6 +122,24 @@ details.manual .card-form { border: 0; padding: 10px 0 0; }
 .card-grid.cols-5 .grid-fallback, .card-grid.cols-6 .grid-fallback { font-size: 9px; gap: 2px; padding: 3px; overflow: hidden; }
 .card-grid.cols-5 .grid-fallback b, .card-grid.cols-6 .grid-fallback b { font-size: 15px; }
 .sort-row .cols-select { font-size: 13px; padding: 5px 6px; }
+/* 所持カード一覧: 種類・レアリティの複数選択、同名まとめ表示 */
+.chip-field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--sub); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font: inherit; font-size: 12.5px; font-weight: 600; padding: 4px 11px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; color: var(--text); cursor: pointer; }
+.chips button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.sort-row .view-toggle button { font-size: 13px; }
+.grid-prints { position: absolute; left: 4px; top: 4px; z-index: 2; background: var(--accent); color: var(--accent-text); font-weight: 700; font-size: 11px; padding: 1px 6px; border-radius: 999px; }
+.card-grid li.open .grid-card { outline: 3px solid var(--accent); outline-offset: 1px; }
+.card-grid .grid-expand { grid-column: 1 / -1; min-width: 0; }
+.prints-panel { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border-radius: 12px; padding: 10px; box-shadow: var(--shadow); border: 2px solid var(--accent); min-width: 0; }
+.prints-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--sub); }
+.prints-head b { color: var(--text); font-size: 14px; }
+.prints-head .btn { margin-left: auto; }
+.prints-panel .group-card { width: 112px; }
+.card-list li.list-expand { display: block; padding: 0; background: none; box-shadow: none; }
+.group-total { flex: none; display: inline-flex; align-items: center; gap: 4px; background: var(--surface); border: 0; border-radius: 10px; padding: 6px 10px; color: var(--text); font: inherit; cursor: pointer; }
+.group-total b { font-size: 16px; min-width: 22px; text-align: center; }
+.group-total span { font-size: 11px; color: var(--sub); }
 .detail-img { width: min(240px, 70%); align-self: center; border-radius: 10px; }
 .card-guide { border-radius: 14px; }
 .cand { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }

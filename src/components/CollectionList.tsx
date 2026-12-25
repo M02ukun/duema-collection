@@ -1,28 +1,84 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useBackLayer } from '../history';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { changeOwnedCount, db, deleteOwnedCard } from '../db';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, type Card, type Civilization } from '../types';
 import { CardForm } from './CardForm';
 import { civBg } from './CostBadge';
-import { cardImageUrl } from '../carddb';
+import { cardImageUrl, normName } from '../carddb';
 import { placeLabel, type Storage } from '../storage';
 import { Places } from './Places';
+import { useSetRelease } from '../setRelease';
+import {
+  NO_RARITY, YEAR_ONLY_MONTH, groupEntries, matchesFilters, rarityOptions, releaseOf, releaseYears,
+  sortEntries, summarize, toPrintEntries, typeOptions, type Entry, type ReleaseIndex,
+} from '../../shared/collectionView.mjs';
 
-type SortKey = 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power';
+type SortKey = 'release' | 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power';
 const SORT_LABELS: Record<SortKey, string> = {
-  cost: 'コスト', name: '名前', createdAt: '登録日', count: '枚数', number: 'パック・番号', power: 'パワー',
+  cost: 'コスト', name: '名前', createdAt: '登録日', count: '枚数', release: '収録順（発売順）', number: 'パック・番号', power: 'パワー',
 };
+const SORT_ORDER: SortKey[] = ['cost', 'name', 'power', 'count', 'createdAt', 'release', 'number'];
 const GRID_COLS = ['auto', '2', '3', '4', '5', '6'] as const;
 type GridCols = typeof GRID_COLS[number];
 type CivMode = 'any' | 'all' | 'mono' | 'multi';
 
-const collator = new Intl.Collator('ja');
-
-function numberSortKey(c: Card) {
-  const m = c.number.match(/^([A-Z]*)(\d+)/);
-  return { prefix: m?.[1] ?? '', n: m ? Number(m[2]) : 9999 };
+/** 端末に保存する一覧の設定（キーワードは保存しない） */
+interface ListPrefs {
+  sortKey: SortKey;
+  desc: boolean;
+  /** 同名カードをまとめて表示 */
+  grouped: boolean;
+  civs: Civilization[];
+  civMode: CivMode;
+  costMin: string;
+  costMax: string;
+  types: string[];
+  rarities: string[];
+  setCode: string;
+  place: string;
+  yearFrom: string;
+  yearTo: string;
 }
+const PREFS_KEY = 'listPrefs';
+const FILTER_DEFAULTS = {
+  civs: [] as Civilization[], civMode: 'any' as CivMode, costMin: '', costMax: '',
+  types: [] as string[], rarities: [] as string[], setCode: '', place: '', yearFrom: '', yearTo: '',
+};
+const DEFAULT_PREFS: ListPrefs = { sortKey: 'cost', desc: false, grouped: false, ...FILTER_DEFAULTS };
+
+function loadPrefs(): ListPrefs {
+  let raw: Record<string, unknown> = {};
+  try { raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {}; } catch { /* 壊れていたら初期値 */ }
+  const str = (v: unknown, d: string) => (typeof v === 'string' ? v : d);
+  const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  const digits = (v: unknown) => str(v, '').replace(/\D/g, '');
+  return {
+    sortKey: (Object.keys(SORT_LABELS) as SortKey[]).includes(raw.sortKey as SortKey) ? (raw.sortKey as SortKey) : DEFAULT_PREFS.sortKey,
+    desc: raw.desc === true,
+    grouped: raw.grouped === true,
+    civs: strs(raw.civs).filter((c): c is Civilization => (CIVILIZATIONS as readonly string[]).includes(c)),
+    civMode: (['any', 'all', 'mono', 'multi'] as const).includes(raw.civMode as CivMode) ? (raw.civMode as CivMode) : 'any',
+    costMin: digits(raw.costMin),
+    costMax: digits(raw.costMax),
+    types: strs(raw.types),
+    rarities: strs(raw.rarities),
+    setCode: str(raw.setCode, ''),
+    place: str(raw.place, ''),
+    yearFrom: digits(raw.yearFrom),
+    yearTo: digits(raw.yearTo),
+  };
+}
+
+/** 発売時期の表示（年だけ分かるものは「年」まで） */
+function releaseLabel(setCode: string, idx: ReleaseIndex | null | undefined): string {
+  const r = releaseOf(setCode, idx);
+  if (!r) return '発売時期不明';
+  const m = r.rank % 100;
+  return m === YEAR_ONLY_MONTH ? `${r.year}年` : `${r.year}年${m}月`;
+}
+
+const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export function CollectionList({ notify, st, onOpenPlace }: {
   notify: (m: string) => void;
@@ -30,18 +86,20 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   onOpenPlace?: (kind: 'box' | 'deck', id: string) => void;
 }) {
   const cards = useLiveQuery(() => db.cards.toArray(), []);
+  const release = useSetRelease();
+  const releaseReady = !!release;
   const [q, setQ] = useState('');
-  const [civs, setCivs] = useState<Civilization[]>([]);
-  const [civMode, setCivMode] = useState<CivMode>('any');
-  const [costMin, setCostMin] = useState('');
-  const [costMax, setCostMax] = useState('');
-  const [type, setType] = useState('');
-  const [setCode, setSetCode] = useState('');
-  const [place, setPlace] = useState('');
-  const [sortKey, setSortKey] = useState<SortKey>('cost');
-  const [desc, setDesc] = useState(false);
+  const [prefs, setPrefs] = useState<ListPrefs>(loadPrefs);
+  useEffect(() => {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* 保存できなくても問題ない */ }
+  }, [prefs]);
+  const set = <K extends keyof ListPrefs>(k: K, v: ListPrefs[K] | ((p: ListPrefs[K]) => ListPrefs[K])) =>
+    setPrefs((p) => ({ ...p, [k]: typeof v === 'function' ? (v as (x: ListPrefs[K]) => ListPrefs[K])(p[k]) : v }));
+  const { sortKey, desc, grouped, civs, civMode, costMin, costMax, setCode, yearFrom, yearTo } = prefs;
+
   const [editing, setEditing] = useState<Card | null>(null);
   useBackLayer(!!editing, () => setEditing(null));
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [view, setViewState] = useState<'grid' | 'list'>(() => {
     try { return localStorage.getItem('view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; }
@@ -62,65 +120,51 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     try { localStorage.setItem('gridCols', v); } catch { /* 保存できなくても問題ない */ }
   };
 
-  const types = useMemo(() => {
-    const all = new Set<string>(CARD_TYPES.filter((t) => t !== 'その他'));
-    for (const c of cards ?? []) for (const t of c.type.split(/\s*\/\s*/)) if (t) all.add(t);
-    return [...all];
-  }, [cards]);
-  const sets = useMemo(() => [...new Set((cards ?? []).map((c) => c.setCode).filter(Boolean))].sort(), [cards]);
+  const owned = useMemo(() => (cards ?? []).filter((c) => c.count > 0), [cards]);
+  const types = useMemo(() => typeOptions(owned, CARD_TYPES), [owned]);
+  const rarities = useMemo(() => rarityOptions(owned), [owned]);
+  const sets = useMemo(() => [...new Set(owned.map((c) => c.setCode).filter(Boolean))].sort(), [owned]);
+  const years = useMemo(() => releaseYears(release), [release]);
+  const placeOk = (p: string) => !p || !st || p === 'loose'
+    || st.boxes.some((b) => `box:${b.id}` === p) || st.decks.some((d) => d.built && `deck:${d.id}` === p);
 
-  const list = useMemo(() => {
+  // 保存してあった条件のうち、いまの所持カードに無い選択肢は効かせない（選び直せなくなって0件になるのを防ぐ）
+  const loaded = !!cards;
+  const effTypes = useMemo(() => (loaded ? prefs.types.filter((t) => types.includes(t)) : prefs.types), [loaded, prefs.types, types]);
+  const effRarities = useMemo(
+    () => (loaded ? prefs.rarities.filter((r) => rarities.includes(r)) : prefs.rarities), [loaded, prefs.rarities, rarities]);
+  const effSet = !loaded || sets.includes(setCode) ? setCode : '';
+  const effPlace = placeOk(prefs.place) ? prefs.place : '';
+  // 「から」「まで」が逆に選ばれていても、その範囲として扱う
+  const [y1, y2] = [yearFrom ? Number(yearFrom) : null, yearTo ? Number(yearTo) : null];
+  const swapYears = y1 != null && y2 != null && y1 > y2;
+  const effYearFrom = releaseReady ? (swapYears ? y2 : y1) : null;
+  const effYearTo = releaseReady ? (swapYears ? y1 : y2) : null;
+  // 発売時期データが読み込めなければ、収録順はパック・番号順で代わりに並べる
+  const effSort: SortKey = sortKey === 'release' && release === null ? 'number' : sortKey;
+
+  const entries = useMemo(() => {
     if (!cards) return [];
-    const kw = q.trim().toLowerCase();
-    const min = costMin === '' ? -Infinity : Number(costMin);
-    const max = costMax === '' ? Infinity : Number(costMax);
-    const out = cards.filter((c) => {
-      if (c.count <= 0) return false;
-      if (place && st) {
-        if (place === 'loose') { if (st.looseOf(c.id) <= 0) return false; }
-        else if (!st.placesOf(c.id).some((p) => `${p.kind}:${p.id}` === place)) return false;
-      }
-      if (kw && ![c.name, c.race, c.memo, c.setCode, c.number].some((s) => s.toLowerCase().includes(kw))) return false;
-      if (costMin !== '' || costMax !== '') {
-        if (c.cost == null || c.cost < min || c.cost > max) return false;
-      }
-      if (type && !c.type.split(/\s*\/\s*/).includes(type)) return false;
-      if (setCode && c.setCode !== setCode) return false;
-      if (civMode === 'mono' && c.civilizations.length !== 1) return false;
-      if (civMode === 'multi' && c.civilizations.length < 2) return false;
-      if (civs.length) {
-        if (civMode === 'all') {
-          if (!civs.every((x) => c.civilizations.includes(x))) return false;
-        } else if (!civs.some((x) => c.civilizations.includes(x))) return false;
-      }
-      return true;
-    });
-    const dir = desc ? -1 : 1;
-    out.sort((a, b) => {
-      let r = 0;
-      switch (sortKey) {
-        case 'cost': r = (a.cost ?? 999) - (b.cost ?? 999); break;
-        case 'power': r = (a.power ?? -1) - (b.power ?? -1); break;
-        case 'count': r = a.count - b.count; break;
-        case 'createdAt': r = a.createdAt - b.createdAt; break;
-        case 'name': r = 0; break;
-        case 'number': {
-          r = collator.compare(a.setCode, b.setCode);
-          if (!r) {
-            const ka = numberSortKey(a), kb = numberSortKey(b);
-            r = collator.compare(ka.prefix, kb.prefix) || ka.n - kb.n;
-          }
-          break;
-        }
-      }
-      return r * dir || collator.compare(a.name, b.name);
-    });
-    return out;
-  }, [cards, q, civs, civMode, costMin, costMax, type, setCode, sortKey, desc, place, st]);
+    const hits = cards.filter((c) => c.count > 0 && matchesFilters(c, {
+      kw: q, civs, civMode, types: effTypes, rarities: effRarities, setCode: effSet,
+      costMin: costMin === '' ? null : Number(costMin),
+      costMax: costMax === '' ? null : Number(costMax),
+      yearFrom: effYearFrom, yearTo: effYearTo,
+    }, {
+      index: release,
+      inPlace: effPlace && st
+        ? (c) => (effPlace === 'loose' ? st.looseOf(c.id) > 0 : st.placesOf(c.id).some((p) => `${p.kind}:${p.id}` === effPlace))
+        : undefined,
+    }));
+    const es = grouped ? groupEntries(hits, normName, release) : toPrintEntries(hits);
+    return sortEntries(es, effSort, desc, release);
+  }, [cards, q, civs, civMode, costMin, costMax, effTypes, effRarities, effSet, effPlace,
+    effYearFrom, effYearTo, grouped, effSort, desc, release, st]);
 
-  const totalKinds = list.length;
-  const totalCount = list.reduce((s, c) => s + Math.max(0, c.count), 0);
-  const activeFilters = [q, costMin, costMax, type, setCode, place].filter(Boolean).length + civs.length + (civMode !== 'any' ? 1 : 0);
+  const { kinds: totalKinds, count: totalCount } = summarize(entries);
+  const totalPrints = grouped ? entries.reduce((s, e) => s + e.prints.length, 0) : totalKinds;
+  const activeFilters = [q, costMin, costMax, effSet, effPlace, effYearFrom != null ? 'y' : '', effYearTo != null ? 'y' : ''].filter(Boolean).length
+    + civs.length + effTypes.length + effRarities.length + (civMode !== 'any' ? 1 : 0);
 
   async function bump(c: Card, d: number) {
     // 0枚になったら所持記録ごと消える（箱からも外れる。デッキのリストには残る）
@@ -128,8 +172,10 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     if (next === 0) notify(`「${c.name}」を0枚にしたので、所持から外しました`);
   }
 
+  /** 絞り込みだけ初期化する（並び替え・まとめ表示・表示形式・列数はそのまま） */
   function reset() {
-    setQ(''); setCivs([]); setCivMode('any'); setCostMin(''); setCostMax(''); setType(''); setSetCode(''); setPlace('');
+    setQ('');
+    setPrefs((p) => ({ ...p, ...FILTER_DEFAULTS }));
   }
 
   if (editing) {
@@ -150,6 +196,54 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     );
   }
 
+  /** まとめ表示で1件をタップしたとき: 刷が1つなら編集へ、複数なら内訳を開閉 */
+  const tapEntry = (e: Entry<Card>) => {
+    if (e.prints.length === 1) setEditing(e.prints[0]);
+    else setOpenGroup((g) => (g === e.key ? null : e.key));
+  };
+
+  /** まとめた刷の内訳（刷ごとの画像・パック・発売時期・枚数。タップで編集） */
+  const printsPanel = (e: Entry<Card>) => (
+    <div className="prints-panel">
+      <div className="prints-head">
+        <b>{e.rep.name}</b>
+        <span>{e.prints.length}種類の刷 / 計{e.total}枚</span>
+        <button className="btn small" onClick={() => setOpenGroup(null)}>閉じる</button>
+      </div>
+      <div className="cand-row">
+        {e.prints.map((c) => {
+          const url = cardImageUrl(c);
+          return (
+            <div key={c.id} className="group-card">
+              <button className="cand-card" onClick={() => setEditing(c)} aria-label={`${c.name}（${c.setCode} ${c.number}）を編集`}>
+                {url ? <img className="thumb big" src={url} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  : <span className="cost" style={{ background: civBg(c.civilizations) }}>{c.cost ?? '-'}</span>}
+              </button>
+              <span className="group-code">
+                {[c.setCode, c.number].filter(Boolean).join(' ') || '番号なし'}{c.rarity ? `・${c.rarity}` : ''}<br />
+                {releaseLabel(c.setCode, release)}
+              </span>
+              <span className="counter">
+                <button onClick={() => bump(c, -1)} aria-label="1枚減らす">−</button>
+                <b>{c.count}</b>
+                <button className="plus" onClick={() => bump(c, 1)} aria-label="1枚増やす">＋</button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const yearSelect = (label: string, v: string, k: 'yearFrom' | 'yearTo') => (
+    <label>{label}
+      <select value={v} disabled={!releaseReady} onChange={(e) => set(k, e.target.value)}>
+        <option value="">指定なし</option>
+        {years.map((y) => <option key={y} value={y}>{y}年</option>)}
+      </select>
+    </label>
+  );
+
   return (
     <>
       <section className="panel filters">
@@ -162,13 +256,13 @@ export function CollectionList({ notify, st, onOpenPlace }: {
         <div className="civ-toggle">
           {CIVILIZATIONS.map((c) => (
             <button key={c} className={civs.includes(c) ? 'on' : ''} style={{ '--civ': CIV_COLORS[c] } as React.CSSProperties}
-              onClick={() => setCivs((p) => (p.includes(c) ? p.filter((x) => x !== c) : [...p, c]))}>{c}</button>
+              onClick={() => set('civs', (p) => toggle(p, c))}>{c}</button>
           ))}
         </div>
         {showFilters && (
           <div className="filter-more">
             <label>文明の条件
-              <select value={civMode} onChange={(e) => setCivMode(e.target.value as CivMode)}>
+              <select value={civMode} onChange={(e) => set('civMode', e.target.value as CivMode)}>
                 <option value="any">選んだ文明のどれかを含む</option>
                 <option value="all">選んだ文明をすべて含む</option>
                 <option value="mono">単色のみ</option>
@@ -176,26 +270,46 @@ export function CollectionList({ notify, st, onOpenPlace }: {
               </select>
             </label>
             <div className="grid2">
-              <label>コスト（下限）<input inputMode="numeric" value={costMin} onChange={(e) => setCostMin(e.target.value.replace(/\D/g, ''))} /></label>
-              <label>コスト（上限）<input inputMode="numeric" value={costMax} onChange={(e) => setCostMax(e.target.value.replace(/\D/g, ''))} /></label>
+              <label>コスト（下限）<input inputMode="numeric" value={costMin} onChange={(e) => set('costMin', e.target.value.replace(/\D/g, ''))} /></label>
+              <label>コスト（上限）<input inputMode="numeric" value={costMax} onChange={(e) => set('costMax', e.target.value.replace(/\D/g, ''))} /></label>
+            </div>
+            <div className="chip-field">
+              <span>種類（複数選べます・どれかに当てはまる）</span>
+              <div className="chips">
+                {types.map((t) => (
+                  <button key={t} className={effTypes.includes(t) ? 'on' : ''} onClick={() => set('types', (p) => toggle(p, t))}>{t}</button>
+                ))}
+                {!types.length && <span className="hint">所持カードがありません</span>}
+              </div>
+            </div>
+            <div className="chip-field">
+              <span>レアリティ（複数選べます）</span>
+              <div className="chips">
+                {rarities.map((r) => (
+                  <button key={r} className={effRarities.includes(r) ? 'on' : ''} onClick={() => set('rarities', (p) => toggle(p, r))}>
+                    {r === NO_RARITY ? 'なし' : r}
+                  </button>
+                ))}
+              </div>
             </div>
             <div className="grid2">
-              <label>種類
-                <select value={type} onChange={(e) => setType(e.target.value)}>
-                  <option value="">すべて</option>
-                  {types.map((t) => <option key={t}>{t}</option>)}
-                </select>
-              </label>
-              <label>パック
-                <select value={setCode} onChange={(e) => setSetCode(e.target.value)}>
-                  <option value="">すべて</option>
-                  {sets.map((s) => <option key={s}>{s}</option>)}
-                </select>
-              </label>
+              {yearSelect('発売年（から）', yearFrom, 'yearFrom')}
+              {yearSelect('発売年（まで）', yearTo, 'yearTo')}
             </div>
+            <p className="hint">
+              {release === null
+                ? '発売時期のデータを読み込めなかったため、発売年の絞り込みと収録順は使えません。'
+                : '発売年で絞ると、発売時期が分からないカード（手入力・特別商品限定など）は表示されません。'}
+            </p>
+            <label>パック
+              <select value={effSet} onChange={(e) => set('setCode', e.target.value)}>
+                <option value="">すべて</option>
+                {sets.map((s) => <option key={s}>{s}</option>)}
+              </select>
+            </label>
             {st && (st.boxes.length > 0 || st.decks.some((d) => d.built)) && (
               <label>置き場所
-                <select value={place} onChange={(e) => setPlace(e.target.value)}>
+                <select value={effPlace} onChange={(e) => set('place', e.target.value)}>
                   <option value="">すべて</option>
                   <option value="loose">未整理</option>
                   {st.boxes.map((b) => <option key={b.id} value={`box:${b.id}`}>ストレージ: {b.name}</option>)}
@@ -208,10 +322,16 @@ export function CollectionList({ notify, st, onOpenPlace }: {
         )}
         <div className="row sort-row">
           <span>並び替え</span>
-          <select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
-            {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => <option key={k} value={k}>{SORT_LABELS[k]}</option>)}
+          <select value={sortKey} onChange={(e) => set('sortKey', e.target.value as SortKey)}>
+            {SORT_ORDER.map((k) => (
+              <option key={k} value={k} disabled={k === 'release' && release === null}>
+                {SORT_LABELS[k]}{k === 'release' && release === null ? '（データなし）' : ''}
+              </option>
+            ))}
           </select>
-          <button className="btn small" onClick={() => setDesc((d) => !d)}>{desc ? '↓ 降順' : '↑ 昇順'}</button>
+          <button className="btn small" onClick={() => set('desc', (d) => !d)}>
+            {effSort === 'release' ? (desc ? '↓ 新しい順' : '↑ 古い順') : desc ? '↓ 降順' : '↑ 昇順'}
+          </button>
           <span className="view-toggle">
             <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="イラストで表示">▦</button>
             <button className={view === 'list' ? 'on' : ''} onClick={() => setView('list')} aria-label="リストで表示">☰</button>
@@ -221,55 +341,87 @@ export function CollectionList({ notify, st, onOpenPlace }: {
               {GRID_COLS.map((c) => <option key={c} value={c}>{c === 'auto' ? '列:自動' : `${c}列`}</option>)}
             </select>
           )}
-          <span className="summary">{totalKinds}種 / {totalCount}枚</span>
+          <span className="view-toggle" role="group" aria-label="同じカードの表示">
+            <button className={!grouped ? 'on' : ''} onClick={() => { set('grouped', false); setOpenGroup(null); }}>刷ごと</button>
+            <button className={grouped ? 'on' : ''} onClick={() => set('grouped', true)}>同名まとめ</button>
+          </span>
+          <span className="summary">
+            {totalKinds}種{grouped && totalPrints !== totalKinds ? `（${totalPrints}刷）` : ''} / {totalCount}枚
+          </span>
         </div>
       </section>
 
       {cards && cards.length === 0 && (
         <p className="empty">カードがありません</p>
       )}
+      {cards && cards.length > 0 && entries.length === 0 && (
+        <p className="empty">条件に合うカードがありません</p>
+      )}
       {view === 'grid' ? (
         <ul className={gridCols === 'auto' ? 'card-grid' : `card-grid cols-${gridCols}`}>
-          {list.map((c) => {
+          {entries.flatMap((e) => {
+            const c = e.rep;
             const url = cardImageUrl(c);
-            return (
-              <li key={c.id} className={c.count <= 0 ? 'zero' : ''}>
-                <button className="grid-card" onClick={() => setEditing(c)}>
+            const multi = e.prints.length > 1;
+            const open = multi && openGroup === e.key;
+            const items = [
+              <li key={e.key} className={open ? 'open' : ''}>
+                <button className="grid-card" onClick={() => (grouped ? tapEntry(e) : setEditing(c))}
+                  aria-expanded={multi ? open : undefined}>
                   {url ? (
                     <img src={url} alt={c.name} loading="lazy" referrerPolicy="no-referrer"
-                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} />
+                      onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.display = 'none'; }} />
                   ) : null}
                   <span className="grid-fallback" style={{ background: civBg(c.civilizations) }}>
                     <b>{c.cost ?? '-'}</b><span>{c.name}</span>
                   </span>
-                  <span className="grid-count">×{c.count}</span>
+                  {multi && <span className="grid-prints">{e.prints.length}刷</span>}
+                  <span className="grid-count">×{e.total}</span>
                 </button>
-              </li>
-            );
+              </li>,
+            ];
+            if (open) items.push(<li key={`${e.key}#open`} className="grid-expand">{printsPanel(e)}</li>);
+            return items;
           })}
         </ul>
       ) : (
       <ul className="card-list">
-        {list.map((c) => (
-          <li key={c.id} className={c.count <= 0 ? 'zero' : ''}>
-            <button className="card-main" onClick={() => setEditing(c)}>
-              <span className="cost" style={{ background: civBg(c.civilizations) }}>{c.cost ?? '-'}</span>
-              <span className="info">
-                <span className="name">{c.name}</span>
-                <span className="meta">
-                  {[c.civilizations.join('/') || '文明未設定', c.type, c.race, c.power != null ? `${c.power}` : '', c.rarity].filter(Boolean).join('・')}
+        {entries.flatMap((e) => {
+          const c = e.rep;
+          const multi = e.prints.length > 1;
+          const open = multi && openGroup === e.key;
+          const places = !multi && st ? st.placesOf(c.id) : [];
+          const items = [
+            <li key={e.key}>
+              <button className="card-main" onClick={() => (grouped ? tapEntry(e) : setEditing(c))} aria-expanded={multi ? open : undefined}>
+                <span className="cost" style={{ background: civBg(c.civilizations) }}>{c.cost ?? '-'}</span>
+                <span className="info">
+                  <span className="name">{c.name}</span>
+                  <span className="meta">
+                    {[c.civilizations.join('/') || '文明未設定', c.type, c.race, c.power != null ? `${c.power}` : '', multi ? '' : c.rarity].filter(Boolean).join('・')}
+                  </span>
+                  {multi ? (
+                    <span className="code">{e.prints.length}種類の刷: {e.prints.map((p) => [p.setCode, p.rarity].filter(Boolean).join(' ') || '番号なし').join('、')}</span>
+                  ) : (c.setCode || c.number) && <span className="code">{c.setCode} {c.number}</span>}
+                  {places.length > 0 && <span className="code">{places.map(placeLabel).join('　')}</span>}
                 </span>
-                {(c.setCode || c.number) && <span className="code">{c.setCode} {c.number}</span>}
-                {st && st.placesOf(c.id).length > 0 && <span className="code">{st.placesOf(c.id).map(placeLabel).join('　')}</span>}
-              </span>
-            </button>
-            <span className="counter">
-              <button onClick={() => bump(c, -1)} aria-label="1枚減らす">−</button>
-              <b>{c.count}</b>
-              <button onClick={() => bump(c, 1)} aria-label="1枚増やす">＋</button>
-            </span>
-          </li>
-        ))}
+              </button>
+              {multi ? (
+                <button className="group-total" onClick={() => tapEntry(e)} aria-label={open ? '刷の内訳を閉じる' : '刷の内訳を開く'}>
+                  <b>{e.total}</b><span>{open ? '▲' : '▼'}</span>
+                </button>
+              ) : (
+                <span className="counter">
+                  <button onClick={() => bump(c, -1)} aria-label="1枚減らす">−</button>
+                  <b>{c.count}</b>
+                  <button onClick={() => bump(c, 1)} aria-label="1枚増やす">＋</button>
+                </span>
+              )}
+            </li>,
+          ];
+          if (open) items.push(<li key={`${e.key}#open`} className="list-expand">{printsPanel(e)}</li>);
+          return items;
+        })}
       </ul>
       )}
     </>

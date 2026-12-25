@@ -1,0 +1,2012 @@
+{
+ "description": "セット記号→発売年月。収録順ソートと発売年絞り込み用。dateはYYYY-MM（年月まで判明）、YYYY（年まで。プロモ期など）、null（不明。特別商品限定カード等の集約カテゴリ）。",
+ "researchedAt": "2026-12-26",
+ "sources": [
+  "タカラトミー公式 商品一覧（拡張パック/デッキ/その他/神アート） https://dm.takaratomy.co.jp/product/",
+  "デュエル・マスターズWiki「歴史年表」 https://dmwiki.net/%E6%AD%B4%E5%8F%B2%E5%B9%B4%E8%A1%A8",
+  "デュエル・マスターズWiki プロモーション・カード期別一覧、構築済みデッキ（コロコロ付録）一覧"
+ ],
+ "coverage": "セット記号400件中 年月まで374件、年まで25件、不明1件",
+ "sets": {
+  "DM1": {
+   "date": "2002-05",
+   "product": "DM-01",
+   "productCode": "1"
+  },
+  "DM10": {
+   "date": "2004-06",
+   "product": "DM-10 聖拳編(エターナル・アームズ)",
+   "productCode": "10"
+  },
+  "DM11": {
+   "date": "2004-09",
+   "product": "DM-11 聖拳編 第2弾 無限軍団の飛翔(エターナル・ウェーブ)",
+   "productCode": "11"
+  },
+  "DM12": {
+   "date": "2004-12",
+   "product": "DM-12 聖拳編 第3弾 魔封魂の融合(エターナル・ボルテックス)",
+   "productCode": "12"
+  },
+  "DM13": {
+   "date": "2005-03",
+   "product": "DM-13 聖拳編 第4弾 龍炎鳳神誕(エターナル・フェニックス)",
+   "productCode": "13"
+  },
+  "DM14": {
+   "date": "2005-06",
+   "product": "DM-14 転生編(ジェネレート・ギア) 第1弾",
+   "productCode": "14"
+  },
+  "DM15": {
+   "date": "2005-09",
+   "product": "DM-15 転生編 第2弾 神滅奥義継承(シークレット・オブ・ヒドゥン･ギア)",
+   "productCode": "15"
+  },
+  "DM16": {
+   "date": "2005-12",
+   "product": "DM-16 転生編 第3弾 魔導黙示録(オリジン・オブ・パーフェクトギア)",
+   "productCode": "16"
+  },
+  "DM17": {
+   "date": "2006-03",
+   "product": "DM-17 転生編 第4弾 終末魔導大戦(ジ・オーバーテクノクロス)",
+   "productCode": "17"
+  },
+  "DM18": {
+   "date": "2006-04",
+   "product": "DM-18 ベスト・チャレンジャー",
+   "productCode": "18"
+  },
+  "DM19": {
+   "date": "2006-06",
+   "product": "DM-19 不死鳥編(スペクタクル・ノヴァ) 第1弾",
+   "productCode": "19"
+  },
+  "DM2": {
+   "date": "2002-07",
+   "product": "DM-02 進化獣降臨(マスター・オブ・エボリューション)",
+   "productCode": "2"
+  },
+  "DM20": {
+   "date": "2006-08",
+   "product": "DM-20 不死鳥編 第2弾 魔闘竜×機兵団(ジ・アルティメット・ノヴァ)",
+   "productCode": "20"
+  },
+  "DM21": {
+   "date": "2006-10",
+   "product": "DM-21 不死鳥編 第3弾 封魔王の系譜(ヒストリー・オブ・デビル・ノヴァ)",
+   "productCode": "21"
+  },
+  "DM22": {
+   "date": "2006-12",
+   "product": "DM-22 不死鳥編 第4弾 超神龍雷撃(ザ・ドラゴニック・ノヴァ)",
+   "productCode": "22"
+  },
+  "DM22BD1": {
+   "date": "2022-11",
+   "product": "DM22-BD1 レジェンドスーパーデッキ 龍覇爆炎",
+   "productCode": "22bd1"
+  },
+  "DM22BD2": {
+   "date": "2023-03",
+   "product": "DM22-BD2 開発部セレクションデッキ 「光水火鬼羅.Star」",
+   "productCode": "22bd2"
+  },
+  "DM22BD3": {
+   "date": "2023-03",
+   "product": "DM22-BD3 開発部セレクションデッキ 「7軸ガチロボ」",
+   "productCode": "22bd3"
+  },
+  "DM22EX1": {
+   "date": "2022-10",
+   "product": "DM22-EX1 黄金戦略!!デュエキングMAX 2022",
+   "productCode": "22ex1"
+  },
+  "DM22EX2": {
+   "date": "2023-02",
+   "product": "DM22-EX2 ヒーローズ・ダークサイド・パック ～闇のキリフダたち～",
+   "productCode": "22ex2"
+  },
+  "DM22RP1": {
+   "date": "2022-09",
+   "product": "DM22-RP1 ゴッド・オブ・アビス　第１弾「伝説の邪神」",
+   "productCode": "22rp1"
+  },
+  "DM22RP2": {
+   "date": "2022-12",
+   "product": "DM22-RP2 ゴッド・オブ・アビス 第2弾「轟炎の竜皇」",
+   "productCode": "22rp2"
+  },
+  "DM22RP2X": {
+   "date": "2022-12",
+   "product": "DM22-RP2X ゴッド・オブ・アビス 第2弾「轟炎の竜皇」超刺激パック",
+   "productCode": "22rp2x"
+  },
+  "DM22SD1": {
+   "date": "2022-09",
+   "product": "DM22-SD1 スタートWINデッキ 邪神・フロム・アビス",
+   "productCode": "22sd1"
+  },
+  "DM22SP1": {
+   "date": "2022-09",
+   "product": "DM22-SP1 「伝説の邪神」深淵からの招待状",
+   "productCode": "22sp1"
+  },
+  "DM22SP2": {
+   "date": "2022-12",
+   "product": "DM22-SP2 「轟炎の竜皇」暴竜爵からの招待状",
+   "productCode": "22sp2"
+  },
+  "DM23": {
+   "date": "2007-02",
+   "product": "DM-23 不死鳥編 第5弾 冥龍王帰還(ジ・エンド・オブ・ユニバース)",
+   "productCode": "23"
+  },
+  "DM23BD1": {
+   "date": "2023-08",
+   "product": "DM23-BD1 レジェンドスーパーデッキ 禁王創来",
+   "productCode": "23bd1"
+  },
+  "DM23BD2": {
+   "date": "2023-11",
+   "product": "DM23-BD2 開発部セレクションデッキ 「火闇邪王門」",
+   "productCode": "23bd2"
+  },
+  "DM23BD3": {
+   "date": "2023-11",
+   "product": "DM23-BD3 開発部セレクションデッキ 「水闇自然ハンデス」",
+   "productCode": "23bd3"
+  },
+  "DM23BD4": {
+   "date": "2024-01",
+   "product": "DM23-BD4 エキサイティング・デュエパ・デッキ 「ドラドラドラゴン龍幻郷」",
+   "productCode": "23bd4"
+  },
+  "DM23BD5": {
+   "date": "2024-01",
+   "product": "DM23-BD5 エキサイティング・デュエパ・デッキ 「不敬なり！真邪眼騎士団」",
+   "productCode": "23bd5"
+  },
+  "DM23BD6": {
+   "date": "2024-01",
+   "product": "DM23-BD6 エキサイティング・デュエパ・デッキ 「双極のアカシックZ計画」",
+   "productCode": "23bd6"
+  },
+  "DM23BD7": {
+   "date": "2024-01",
+   "product": "DM23-BD7 エキサイティング・デュエパ・デッキ 「ネゴシエートの偽衒学者」",
+   "productCode": "23bd7"
+  },
+  "DM23EX1": {
+   "date": "2023-07",
+   "product": "DM23-EX1  大感謝祭 ビクトリーBEST",
+   "productCode": "23ex1"
+  },
+  "DM23EX2": {
+   "date": "2023-10",
+   "product": "DM23-EX2 頂上決戦!!デュエキングMAX 2023",
+   "productCode": "23ex2"
+  },
+  "DM23EX3": {
+   "date": "2024-02",
+   "product": "DM23-EX3 アビス・レボリューション外伝 「邪神と水晶の華」",
+   "productCode": "23ex3"
+  },
+  "DM23RP1": {
+   "date": "2023-04",
+   "product": "DM23-RP1 アビス・レボリューション 第1弾 「双竜戦記」",
+   "productCode": "23rp1"
+  },
+  "DM23RP2": {
+   "date": "2023-06",
+   "product": "DM23-RP2 アビス・レボリューション 第2弾 「忍邪乱武」",
+   "productCode": "23rp2"
+  },
+  "DM23RP2X": {
+   "date": "2023-06",
+   "product": "DM23-RP2X  アビス・レボリューション 第2弾 「忍邪乱武」 超刺激パック",
+   "productCode": "23rp2x"
+  },
+  "DM23RP3": {
+   "date": "2023-09",
+   "product": "DM23-RP3 アビス・レボリューション 第3弾 「魔覇革命」",
+   "productCode": "23rp3"
+  },
+  "DM23RP4": {
+   "date": "2023-12",
+   "product": "DM23-RP4 アビス・レボリューション 第4弾 「竜皇神爆輝」",
+   "productCode": "23rp4"
+  },
+  "DM23RP4X": {
+   "date": "2023-12",
+   "product": "DM23-RP4X アビス・レボリューション 第4弾 「竜皇神爆輝」 超刺激パック",
+   "productCode": "23rp4x"
+  },
+  "DM23SD1": {
+   "date": "2023-04",
+   "product": "DM23-SD1 スタートWINデッキ 竜軍・オブ・ボルシャック",
+   "productCode": "23sd1"
+  },
+  "DM23SD2": {
+   "date": "2023-06",
+   "product": "DM23-SD2 スタートWINデッキ 聖沌・クノイチ・チェンジ",
+   "productCode": "23sd2"
+  },
+  "DM23SD3": {
+   "date": "2023-09",
+   "product": "DM23-SD3 スタートWINデッキ 革命・アメイジン・マジック",
+   "productCode": "23sd3"
+  },
+  "DM23SP1": {
+   "date": "2023-05",
+   "product": "DM23-SP1 スタートWIN・スーパーデッキ 深淵の邪襲",
+   "productCode": "23sp1"
+  },
+  "DM24": {
+   "date": "2007-06",
+   "product": "DM-24 極神編(バイオレンス・ヘヴン) 第1弾",
+   "productCode": "24"
+  },
+  "DM24BD1": {
+   "date": "2024-08",
+   "product": "DM24-BD1 ドリーム英雄譚デッキ ドギラゴンの書",
+   "productCode": "24bd1"
+  },
+  "DM24BD2": {
+   "date": "2024-08",
+   "product": "DM24-BD2 ドリーム英雄譚デッキ ジョニーの書",
+   "productCode": "24bd2"
+  },
+  "DM24BD3": {
+   "date": "2024-11",
+   "product": "DM24-BD3 ドリーム英雄譚デッキ モモキングの書",
+   "productCode": "24bd3"
+  },
+  "DM24BD4": {
+   "date": "2024-11",
+   "product": "DM24-BD4 ナイトメア黙示録デッキ バロムの章",
+   "productCode": "24bd4"
+  },
+  "DM24BD5": {
+   "date": "2025-02",
+   "product": "DM24-BD5 エキサイティング・デュエパ・デッキ アセビと異世界フェアリーたち",
+   "productCode": "24bd5"
+  },
+  "DM24BD6": {
+   "date": "2025-02",
+   "product": "DM24-BD6 エキサイティング・デュエパ・デッキ ツラトゥストラは水晶と語らう",
+   "productCode": "24bd6"
+  },
+  "DM24EX1": {
+   "date": "2024-07",
+   "product": "DM24-EX1 超感謝祭 ファンタジーBEST",
+   "productCode": "24ex1"
+  },
+  "DM24EX2": {
+   "date": "2024-10",
+   "product": "DM24-EX2 天下夢双!!デュエキングDreaM 2024",
+   "productCode": "24ex2"
+  },
+  "DM24EX3": {
+   "date": "2025-01",
+   "product": "DM24-EX3 刺激爆発デュエナマイトパック",
+   "productCode": "24ex3"
+  },
+  "DM24EX4": {
+   "date": "2025-03",
+   "product": "DM24-EX4 にじさんじコラボ・マスターズ「異次元の超獣使い」",
+   "productCode": "24ex4"
+  },
+  "DM24RP1": {
+   "date": "2024-04",
+   "product": "DM24-RP1 王道篇 第1弾 「デーモン・オブ・ハイパームーン」",
+   "productCode": "24rp1"
+  },
+  "DM24RP2": {
+   "date": "2024-06",
+   "product": "DM24-RP2 王道篇 第2弾 「カイザー・オブ・ハイパードラゴン」",
+   "productCode": "24rp2"
+  },
+  "DM24RP3": {
+   "date": "2024-09",
+   "product": "DM24-RP3 王道篇 第3弾 「ゴールド・オブ・ハイパーエンジェル」",
+   "productCode": "24rp3"
+  },
+  "DM24RP4": {
+   "date": "2024-12",
+   "product": "DM24-RP4 王道篇 第4弾 「悪魔神、復活」",
+   "productCode": "24rp4"
+  },
+  "DM24SD1": {
+   "date": "2024-04",
+   "product": "DM24-SD1 いきなりつよいデッキ 攻めの王道",
+   "productCode": "24sd1"
+  },
+  "DM24SD2": {
+   "date": "2024-04",
+   "product": "DM24-SD2 いきなりつよいデッキ 守りの王道",
+   "productCode": "24sd2"
+  },
+  "DM24SP1": {
+   "date": "2024-04",
+   "product": "DM24-SP1  キャラプレミアムデッキ「ドラゴン娘になりたくないっ！」 イェーイめっちゃドラゴン!!",
+   "productCode": "24sp1"
+  },
+  "DM24SP2": {
+   "date": "2024-10",
+   "product": "DM24-SP2 キャラプレミアムデッキ「デュエル・マスターズLOST」誓いの水晶",
+   "productCode": "24sp2"
+  },
+  "DM25": {
+   "date": "2007-09",
+   "product": "DM-25 極神編 第2弾 人造神の創造(バイオレンス・クリエイター)",
+   "productCode": "25"
+  },
+  "DM25BD1": {
+   "date": "2025-08",
+   "product": "DM25-BD1 ドリーム英雄譚デッキ ボルシャックの書",
+   "productCode": "25bd1"
+  },
+  "DM25BD2": {
+   "date": "2025-08",
+   "product": "DM25-BD2 ドリーム英雄譚デッキ アルカディアスの​書",
+   "productCode": "25bd2"
+  },
+  "DM25BD3": {
+   "date": "2025-11",
+   "product": "DM25-BD3 ドリーム英雄譚デッキ グレンモルトの書",
+   "productCode": "25bd3"
+  },
+  "DM25EX1": {
+   "date": "2025-07",
+   "product": "DM25-EX1 愛感謝祭 ヒロインBEST",
+   "productCode": "25ex1"
+  },
+  "DM25EX2": {
+   "date": "2025-10",
+   "product": "DM25-EX2 王道vs邪道 デュエキングWDreaM 2025",
+   "productCode": "25ex2"
+  },
+  "DM25EX3": {
+   "date": "2026-01",
+   "product": "DM25-EX3 邪神爆発デュエナマイトパック「王道W」",
+   "productCode": "25ex3"
+  },
+  "DM25EX4": {
+   "date": "2026-02",
+   "product": "DM25-EX4 エピソード4 パンドラ・ウォーズ",
+   "productCode": "25ex4"
+  },
+  "DM25RP1": {
+   "date": "2025-04",
+   "product": "DM25-RP1 王道W 第1弾 邪神vs邪神 ～ソウル・オブ・ジ・アビス～",
+   "productCode": "25rp1"
+  },
+  "DM25RP2": {
+   "date": "2025-06",
+   "product": "DM25-RP2  王道W 第2弾 邪神vs邪神Ⅱ ～ジャシン・イン・ザ・シェル～",
+   "productCode": "25rp2"
+  },
+  "DM25RP3": {
+   "date": "2025-09",
+   "product": "DM25-RP3 王道W 第3弾 邪神vs時皇 ～ビヨンド・ザ・タイム～",
+   "productCode": "25rp3"
+  },
+  "DM25RP4": {
+   "date": "2025-12",
+   "product": "DM25-RP4 王道W 第4弾 終淵 ～LOVE＆ABYSS～",
+   "productCode": "25rp4"
+  },
+  "DM25SD1": {
+   "date": "2025-04",
+   "product": "DM25-SD1 いきなりつよいデッキ 技の王道",
+   "productCode": "25sd1"
+  },
+  "DM25SD2": {
+   "date": "2025-04",
+   "product": "DM25-SD2 いきなりつよいデッキ 力の王道",
+   "productCode": "25sd2"
+  },
+  "DM25SP1": {
+   "date": "2025-04",
+   "product": "DM25-SP1 キャラプレミアムデッキ 「ドラゴン娘になりたくないっ!」Jack-Pot-Live!! in 桜龍高校",
+   "productCode": "25sp1"
+  },
+  "DM25SP2": {
+   "date": "2025-09",
+   "product": "DM25-SP2 キャラプレミアムデッキ ドラゴン娘になりたくないっ！ はじけろスポーツ！青春☆ワールドカップ!!",
+   "productCode": "25sp2"
+  },
+  "DM26": {
+   "date": "2007-12",
+   "product": "DM-26 極神編 第3弾 超絶VS究極(ドラゴニック・ウォーズ)",
+   "productCode": "26"
+  },
+  "DM26BD1": {
+   "date": "2026-11",
+   "product": "DM26-BD1 ドリーム英雄譚デッキ ボルメテウスの書",
+   "productCode": "26bd1"
+  },
+  "DM26EX1": {
+   "date": "2026-05",
+   "product": "DM26-EX1 ますますつよいパック 25の援軍",
+   "productCode": "26ex1"
+  },
+  "DM26EX2": {
+   "date": "2026-07",
+   "product": "DM26-EX2 悪感謝祭 カリスマBEST",
+   "productCode": "26ex2"
+  },
+  "DM26EX3": {
+   "date": "2026-08",
+   "product": "DM26-EX3 キャラプレミアムパック ドラゴン娘になりたくないっ！ 文化祭だョ！全員集合!!ドラ娘100％パック",
+   "productCode": "26ex3"
+  },
+  "DM26EX4": {
+   "date": "2026-10",
+   "product": "DM26-EX4 切札不滅!! デュエキング FOREVER 2026",
+   "productCode": "26ex4"
+  },
+  "DM26EX5": {
+   "date": "2026-11",
+   "product": "DM26-EX5 デュエマプレイス・コラボパック 「電脳対戦 -WAR OF PLAY'S-」",
+   "productCode": "26ex5"
+  },
+  "DM26RP1": {
+   "date": "2026-04",
+   "product": "DM26-RP1 逆札篇 第1弾 逆転神VS切札竜",
+   "productCode": "26rp1"
+  },
+  "DM26RP2": {
+   "date": "2026-06",
+   "product": "DM26-RP2 逆札篇 第2弾 燃えろ禁断！逆転のドギラゴン革命!!",
+   "productCode": "26rp2"
+  },
+  "DM26RP3": {
+   "date": "2026-09",
+   "product": "DM26-RP3 逆札篇 第3弾 勝敵！逆転おこせ鬼の∞ディスペクター!!",
+   "productCode": "26rp3"
+  },
+  "DM26RP4": {
+   "date": "2026-12",
+   "product": "DM26-RP4 逆札篇 第4弾 邪神vs邪神Ⅲ ～ピース・オブ・ジ・アビス～",
+   "productCode": "26rp4"
+  },
+  "DM26SD1": {
+   "date": "2026-04",
+   "product": "DM26-SD1 ドキドキつよいデッキ 25の王道",
+   "productCode": "26sd1"
+  },
+  "DM27": {
+   "date": "2008-03",
+   "product": "DM-27 極神編 第4弾 完全極神(パーフェクト・ヘヴン)",
+   "productCode": "27"
+  },
+  "DM28": {
+   "date": "2008-06",
+   "product": "DM-28 戦国編(バトル・ギャラクシー) 第1弾",
+   "productCode": "28"
+  },
+  "DM29": {
+   "date": "2008-09",
+   "product": "DM-29 戦国編 第2弾 戦国英雄伝(ロックオン・ヒーローズ)",
+   "productCode": "29"
+  },
+  "DM3": {
+   "date": "2002-10",
+   "product": "DM-03 超戦士襲撃(マスター・オブ・デストラクション)",
+   "productCode": "3"
+  },
+  "DM30": {
+   "date": "2008-12",
+   "product": "DM-30 戦国編 第3弾 戦極魂(ウルトラ・デュエル)",
+   "productCode": "30"
+  },
+  "DM31": {
+   "date": "2009-03",
+   "product": "DM-31 戦国編 第4弾 戦国武闘会(グレイテスト・チャンピオン)",
+   "productCode": "31"
+  },
+  "DM32": {
+   "date": "2009-06",
+   "product": "DM-32 神化編(エボリューション・サーガ) 第1弾",
+   "productCode": "32"
+  },
+  "DM33": {
+   "date": "2009-09",
+   "product": "DM-33 神化編 第2弾 太陽の龍王(ライジング・ドラゴン)",
+   "productCode": "33"
+  },
+  "DM34": {
+   "date": "2009-12",
+   "product": "DM-34 神化編 第3弾 烈火の刃(クロス・ジェネレーション)",
+   "productCode": "34"
+  },
+  "DM35": {
+   "date": "2010-03",
+   "product": "DM-35 神化編 第4弾 超極竜 VS 六体神 (ネバーエンディング・サーガ)",
+   "productCode": "35"
+  },
+  "DM36": {
+   "date": "2010-06",
+   "product": "DM-36 覚醒編(サイキック･ショック) 第1弾",
+   "productCode": "36"
+  },
+  "DM37": {
+   "date": "2010-09",
+   "product": "DM-37 覚醒編 第2弾 暗黒の野望(ダーク・エンペラー)",
+   "productCode": "37"
+  },
+  "DM38": {
+   "date": "2010-12",
+   "product": "DM-38 覚醒編 第3弾 超竜VS悪魔 (エンジェリック・ウォーズ)",
+   "productCode": "38"
+  },
+  "DM39": {
+   "date": "2011-03",
+   "product": "DM-39 覚醒編 第4弾 覚醒爆発(サイキック・スプラッシュ)",
+   "productCode": "39"
+  },
+  "DM4": {
+   "date": "2002-12",
+   "product": "DM-04 闇騎士団の逆襲(チャレンジ・オブ・ブラックシャドウ)",
+   "productCode": "4"
+  },
+  "DM5": {
+   "date": "2003-03",
+   "product": "DM-05 漂流大陸の末裔(リターン・オブ・ザ・サバイバー)",
+   "productCode": "5"
+  },
+  "DM6": {
+   "date": "2003-06",
+   "product": "DM-06 闘魂編(インビンシブル・ソウル)",
+   "productCode": "6"
+  },
+  "DM7": {
+   "date": "2003-09",
+   "product": "DM-07 闘魂編 時空超獣の呪(インビンシブル・チャージ)",
+   "productCode": "7"
+  },
+  "DM8": {
+   "date": "2003-12",
+   "product": "DM-08 闘魂編 超神龍の復活(インビンシブル・レジェンド)",
+   "productCode": "8"
+  },
+  "DM9": {
+   "date": "2004-03",
+   "product": "DM-09 闘魂編 覇道帝国の絆(インビンシブル・ブラッド)",
+   "productCode": "9"
+  },
+  "DMART01": {
+   "date": "2022-08",
+   "product": "DMART-01 神アート 鬼札覇王絵巻",
+   "productCode": "art01"
+  },
+  "DMART02": {
+   "date": "2022-08",
+   "product": "DMART-02 神アート Bolshack by Toshiaki Takayama",
+   "productCode": "art02"
+  },
+  "DMART03": {
+   "date": "2022-08",
+   "product": "DMART-03 神アート フェアリー・ライブラリー",
+   "productCode": "art03"
+  },
+  "DMART04": {
+   "date": "2022-10",
+   "product": "DMART-04 神アート 超獣創造 ～松本しげのぶの世界～",
+   "productCode": "art04"
+  },
+  "DMART05": {
+   "date": "2022-10",
+   "product": "DMART-05 神アート 五人祭でドラゴン♡サマー",
+   "productCode": "art05"
+  },
+  "DMART06": {
+   "date": "2023-04",
+   "product": "DMART-06 神アート スーパー・ヴィジュアル・ショック ドラゴン編",
+   "productCode": "art06"
+  },
+  "DMART07": {
+   "date": "2023-04",
+   "product": "DMART-07 神アート COLORFUL＊SNOW",
+   "productCode": "art07"
+  },
+  "DMART08": {
+   "date": "2023-09",
+   "product": "DMART-08 神アート 輝かしき新世界",
+   "productCode": "art08"
+  },
+  "DMART09": {
+   "date": "2023-09",
+   "product": "DMART-09 神アート ディスペクター・デュエマリウム",
+   "productCode": "art09"
+  },
+  "DMART10": {
+   "date": "2023-11",
+   "product": "DMART-10 神アート 「デュエマ×TRANSFORMERS」",
+   "productCode": "art10"
+  },
+  "DMART11": {
+   "date": "2024-02",
+   "product": "DMART-11 神アート ドラゴン娘の青春☆パラダイス",
+   "productCode": "art11"
+  },
+  "DMART12": {
+   "date": "2024-02",
+   "product": "DMART-12 神アート Angelic Wisdom by Daisuke Izuka",
+   "productCode": "art12"
+  },
+  "DMART13": {
+   "date": "2024-04",
+   "product": "DMART-13 神アート 「デュエマ×デュエプレ」",
+   "productCode": "art13"
+  },
+  "DMART14": {
+   "date": "2024-06",
+   "product": "DMART-14 神アート フェアリー・タイムライン",
+   "productCode": "art14"
+  },
+  "DMART15": {
+   "date": "2024-06",
+   "product": "DMART-15 神アート 激筆!!超獣戯画",
+   "productCode": "art15"
+  },
+  "DMART16": {
+   "date": "2024-08",
+   "product": "DMART-16 神アート 禁断 ~封印されしアート~",
+   "productCode": "art16"
+  },
+  "DMART17": {
+   "date": "2024-08",
+   "product": "DMART-17 神アート 蛍光少女",
+   "productCode": "art17"
+  },
+  "DMART18": {
+   "date": "2024-11",
+   "product": "DMART-18 神アート 超獣世界の歩き方 ～アセビ見聞録～",
+   "productCode": "art18"
+  },
+  "DMART19": {
+   "date": "2024-11",
+   "product": "DMART-19 神アート RPD-ロールプレイングデュエマ リュウセイ・カイザーが転生したら勇者だった件",
+   "productCode": "art19"
+  },
+  "DMART20": {
+   "date": "2025-02",
+   "product": "DMART-20 神アート DUELMASTERS「AMAZING COMICS」",
+   "productCode": "art20"
+  },
+  "DMART21": {
+   "date": "2025-02",
+   "product": "DMART-21 神アート 美女と死神の決断",
+   "productCode": "art21"
+  },
+  "DMART22": {
+   "date": "2025-06",
+   "product": "DMART-22 神アート アニマル・マスターズ ～決闘は猫である～",
+   "productCode": "art22"
+  },
+  "DMART23": {
+   "date": "2025-06",
+   "product": "DMART-23 神アート ドラゴン娘の文化祭でウェカドラ♪",
+   "productCode": "art23"
+  },
+  "DMART24": {
+   "date": "2025-12",
+   "product": "DMART-24 神アート 魔法少女アイドル「Girl Mage」 ～偶像魔導具集～",
+   "productCode": "art24"
+  },
+  "DMART25": {
+   "date": "2026-03",
+   "product": "DMART-25 神アート アビス、東京に現わる",
+   "productCode": "art25"
+  },
+  "DMART26": {
+   "date": "2026-03",
+   "product": "DMART-26 神アート デュエマ × モンスターハンターワイルズ",
+   "productCode": "art26"
+  },
+  "DMART極01": {
+   "date": "2026-07",
+   "product": "DMART極-01 神アート極 Ballom by Ittoku",
+   "productCode": "art極01"
+  },
+  "DMART極02": {
+   "date": "2026-07",
+   "product": "DMART極-02 神アート極 蛍光少女² ～ディストピア・ディスペクト～",
+   "productCode": "art極02"
+  },
+  "DMART極03": {
+   "date": "2026-10",
+   "product": "DMART極-03 神アート極 #日々是ニイカ ～The Days Never LOST～",
+   "productCode": "art極03"
+  },
+  "DMBD01": {
+   "date": "2017-08",
+   "product": "DMBD-01 クロニクル・レガシー・デッキ アルカディアス鎮魂歌",
+   "productCode": "bd01"
+  },
+  "DMBD02": {
+   "date": "2017-08",
+   "product": "DMBD-02 クロニクル・レガシー・デッキ 風雲!! 怒流牙忍法帖",
+   "productCode": "bd02"
+  },
+  "DMBD03": {
+   "date": "2017-11",
+   "product": "DMBD-03 超メガ盛りプレミアム７デッキ 集結!! 炎のＪ・Ｏ・Ｅカーズ",
+   "productCode": "bd03"
+  },
+  "DMBD04": {
+   "date": "2017-11",
+   "product": "DMBD-04 超メガ盛りプレミアム７デッキ キラめけ!! ＤＧ超動",
+   "productCode": "bd04"
+  },
+  "DMBD05": {
+   "date": "2018-08",
+   "product": "DMBD-05 クロニクル・レガシー・デッキ2018 究極のバルガ龍幻郷",
+   "productCode": "bd05"
+  },
+  "DMBD06": {
+   "date": "2018-08",
+   "product": "DMBD-06 クロニクル・レガシー・デッキ2018 至高のゼニス頂神殿",
+   "productCode": "bd06"
+  },
+  "DMBD07-a": {
+   "date": "2018-11",
+   "product": "DMBD-07 超誕!!ツインヒーローデッキ80 Jの超機兵 VS 聖剣神話†",
+   "productCode": "bd07"
+  },
+  "DMBD07-b": {
+   "date": "2018-11",
+   "product": "DMBD-07 超誕!!ツインヒーローデッキ80 Jの超機兵 VS 聖剣神話†",
+   "productCode": "bd07"
+  },
+  "DMBD08-a": {
+   "date": "2018-11",
+   "product": "DMBD-08 超誕!!ツインヒーローデッキ80 自然大暴走 VS 卍獄の虚無月",
+   "productCode": "bd08"
+  },
+  "DMBD08-b": {
+   "date": "2018-11",
+   "product": "DMBD-08 超誕!!ツインヒーローデッキ80 自然大暴走 VS 卍獄の虚無月",
+   "productCode": "bd08"
+  },
+  "DMBD09": {
+   "date": "2019-08",
+   "product": "DMBD-09 アルティメット・クロニクル・デッキ 2019 必勝!! 闘将ブレードオーガ",
+   "productCode": "bd09"
+  },
+  "DMBD10": {
+   "date": "2019-08",
+   "product": "DMBD-10 アルティメット・クロニクル・デッキ 2019 SSS!! 侵略デッドディザスター",
+   "productCode": "bd10"
+  },
+  "DMBD11": {
+   "date": "2019-11",
+   "product": "DMBD-11 ガチヤバ4！無限改造デッキセットDX!! ジョーのビッグバンGR",
+   "productCode": "bd11"
+  },
+  "DMBD12": {
+   "date": "2019-11",
+   "product": "DMBD-12 ガチヤバ4！無限改造デッキセットDX!! ゼーロのドラゴンオーラ",
+   "productCode": "bd12"
+  },
+  "DMBD13": {
+   "date": "2020-08",
+   "product": "DMBD-13 クロニクル最終決戦デッキ 覚醒流星譚",
+   "productCode": "bd13"
+  },
+  "DMBD14": {
+   "date": "2020-08",
+   "product": "DMBD-14 クロニクル最終決戦デッキ 龍魂紅蓮譚",
+   "productCode": "bd14"
+  },
+  "DMBD15": {
+   "date": "2020-11",
+   "product": "DMBD-15 レジェンドスーパーデッキ 蒼龍革命",
+   "productCode": "bd15"
+  },
+  "DMBD16": {
+   "date": "2021-08",
+   "product": "DMBD-16 20th クロニクルデッキ 決闘!! ボルシャック・デュエル",
+   "productCode": "bd16"
+  },
+  "DMBD17": {
+   "date": "2021-08",
+   "product": "DMBD-17 20th クロニクルデッキ 熱血!! アウトレイジ・ビクトリー",
+   "productCode": "bd17"
+  },
+  "DMBD18": {
+   "date": "2021-11",
+   "product": "DMBD-18 レジェンドスーパーデッキ 神歌繚嵐",
+   "productCode": "bd18"
+  },
+  "DMBD19": {
+   "date": "2022-05",
+   "product": "DMBD-19 開発部セレクションデッキ 「火水覇道」",
+   "productCode": "bd19"
+  },
+  "DMBD20": {
+   "date": "2022-05",
+   "product": "DMBD-20 開発部セレクションデッキ 「水闇魔導具」",
+   "productCode": "bd20"
+  },
+  "DMBD21": {
+   "date": "2022-08",
+   "product": "DMBD-21 クロニクル・ダークサイド・デッキ 「終焉」",
+   "productCode": "bd21"
+  },
+  "DMBD22": {
+   "date": "2022-08",
+   "product": "DMBD-22 クロニクル・ダークサイド・デッキ 「零誕」",
+   "productCode": "bd22"
+  },
+  "DMC20": {
+   "date": "2005-02",
+   "product": "DMC-20 聖拳編 双龍誕生(ドラゴン・インパクト) ～勝舞エディション～",
+   "productCode": "c20"
+  },
+  "DMC21": {
+   "date": "2005-02",
+   "product": "DMC-21 聖拳編 双龍誕生(ドラゴン・インパクト) ～ザキラエディション～",
+   "productCode": "c21"
+  },
+  "DMC27": {
+   "date": "2006-02",
+   "product": "DMC-27 コロコロ・ドリーム・パック",
+   "productCode": "c27"
+  },
+  "DMC34": {
+   "date": "2007-03",
+   "product": "DMC-34 コロコロ・ドリーム・パックII",
+   "productCode": "c34"
+  },
+  "DMC36": {
+   "date": "2007-07",
+   "product": "DMC-36 スーパーデッキ ゼロ「へヴン・オブ・ドラゴン」",
+   "productCode": "c36"
+  },
+  "DMC37": {
+   "date": "2007-07",
+   "product": "DMC-37 スーパーデッキ ゼロ「バイオレンス・エンジェル」",
+   "productCode": "c37"
+  },
+  "DMC38": {
+   "date": "2007-11",
+   "product": "DMC-38 スーパーデッキ ゼロ「キャッスル・オブ・デーモン」",
+   "productCode": "c38"
+  },
+  "DMC39": {
+   "date": "2007-11",
+   "product": "DMC-39 スーパーデッキ ゼロ「ビクトリー・ソウル」",
+   "productCode": "c39"
+  },
+  "DMC40": {
+   "date": "2008-01",
+   "product": "DMC-40 スーパーデッキ ゼロ「へヴィ・デス・メタル」",
+   "productCode": "c40"
+  },
+  "DMC41": {
+   "date": "2008-04",
+   "product": "DMC-41 ワイルドキングダム",
+   "productCode": "c41"
+  },
+  "DMC42": {
+   "date": "2008-05",
+   "product": "DMC-42 コロコロ・ドリーム・パックIII",
+   "productCode": "c42"
+  },
+  "DMC43": {
+   "date": "2008-07",
+   "product": "DMC-43 スーパーデッキクロス「ネバーエンディング・ヒーロー」",
+   "productCode": "c43"
+  },
+  "DMC44": {
+   "date": "2008-07",
+   "product": "DMC-44 スーパーデッキクロス「エンドレス・オール・デリート」",
+   "productCode": "c44"
+  },
+  "DMC45": {
+   "date": "2008-11",
+   "product": "DMC-45 スーパーデッキクロス「バトル・オブ・ヤマト魂」",
+   "productCode": "c45"
+  },
+  "DMC46": {
+   "date": "2008-11",
+   "product": "DMC-46 スーパーデッキクロス「アルカディアス騎士団」",
+   "productCode": "c46"
+  },
+  "DMC47": {
+   "date": "2009-02",
+   "product": "DMC-47 ヒーローズ・クロス・パック 勝舞編",
+   "productCode": "c47"
+  },
+  "DMC48": {
+   "date": "2009-02",
+   "product": "DMC-48 ヒーローズ・クロス・パック ザキラ編",
+   "productCode": "c48"
+  },
+  "DMC49": {
+   "date": "2009-04",
+   "product": "DMC-49 エントリーデッキ ゼロ フォース・オブ・ドラゴン",
+   "productCode": "c49"
+  },
+  "DMC50": {
+   "date": "2009-04",
+   "product": "DMC-50 エントリーデッキ ゼロ パーフェクト・エンジェル",
+   "productCode": "c50"
+  },
+  "DMC51": {
+   "date": "2009-05",
+   "product": "DMC-51 エントリーパック ゼロ フォース・オブ・ドラゴン",
+   "productCode": "c51"
+  },
+  "DMC52": {
+   "date": "2009-05",
+   "product": "DMC-52 エントリーパック ゼロ パーフェクト・エンジェル",
+   "productCode": "c52"
+  },
+  "DMC53": {
+   "date": "2009-07",
+   "product": "DMC-53 レジェンド・クロニクル 勝舞編",
+   "productCode": "c53"
+  },
+  "DMC54": {
+   "date": "2009-07",
+   "product": "DMC-54 レジェンド・クロニクル ライバル編",
+   "productCode": "c54"
+  },
+  "DMC55": {
+   "date": "2009-10",
+   "product": "DMC-55 コロコロ・レジェンド・７",
+   "productCode": "c55"
+  },
+  "DMC56": {
+   "date": "2009-11",
+   "product": "DMC-56 スーパーデッキ サーガ ザ・サムライ・レジェンド",
+   "productCode": "c56"
+  },
+  "DMC57": {
+   "date": "2009-11",
+   "product": "DMC-57 スーパーデッキ サーガ ザ・ゴッド・キングダム",
+   "productCode": "c57"
+  },
+  "DMC58": {
+   "date": "2010-01",
+   "product": "DMC-58 スーパーデッキ サーガ マッド・ロック・チェスター",
+   "productCode": "c58"
+  },
+  "DMC59": {
+   "date": "2010-04",
+   "product": "DMC-59 エントリーデッキ 2010 サムライ・アンビシャス",
+   "productCode": "c59"
+  },
+  "DMC60": {
+   "date": "2010-04",
+   "product": "DMC-60 エントリーデッキ 2010 エターナル・デス",
+   "productCode": "c60"
+  },
+  "DMC61": {
+   "date": "2010-05",
+   "product": "DMC-61 コロコロ・ドリーム・パック IV (エターナル・ヘヴン)",
+   "productCode": "c61"
+  },
+  "DMC62": {
+   "date": "2010-07",
+   "product": "DMC-62 スーパーデッキ ショック ウルトラ・NEX",
+   "productCode": "c62"
+  },
+  "DMC63": {
+   "date": "2010-07",
+   "product": "DMC-63 スーパーデッキ ショック ルナティック・ゴッド",
+   "productCode": "c63"
+  },
+  "DMC64": {
+   "date": "2010-08",
+   "product": "DMC-64 コロコロ・レジェンド・7 ムービー・ダイナマイト",
+   "productCode": "c64"
+  },
+  "DMC65": {
+   "date": "2010-10",
+   "product": "DMC-65 ザ･ムービーデッキ･ショック ULTRA FIRE SPIRITS 炎のキズナXX",
+   "productCode": "c65"
+  },
+  "DMC66": {
+   "date": "2010-11",
+   "product": "DMC-66 デュエル・マスターズ 超BEST",
+   "productCode": "c66"
+  },
+  "DMC67": {
+   "date": "2011-02",
+   "product": "DMC-67 ドラマティック・ウォーズ ドラゴン＆ファイアー",
+   "productCode": "c67"
+  },
+  "DMC68": {
+   "date": "2011-02",
+   "product": "DMC-68 ドラマティック・ウォーズ エンジェル＆デーモン",
+   "productCode": "c68"
+  },
+  "DMCOROCOROY14": {
+   "date": "2015-06",
+   "product": "コロコロ・スペシャル デッキ1",
+   "productCode": "corocoroy14"
+  },
+  "DMCOROCOROY15": {
+   "date": "2016-05",
+   "product": "コロコロ・スペシャル デッキ2",
+   "productCode": "corocoroy15"
+  },
+  "DMCOROCOROY16": {
+   "date": "2017-04",
+   "product": "コロコロ・スペシャル デッキ3",
+   "productCode": "corocoroy16"
+  },
+  "DMCOROCOROY17": {
+   "date": "2018-04",
+   "product": "コロコロ・スペシャル デッキ4",
+   "productCode": "corocoroy17"
+  },
+  "DMCOROCOROY18": {
+   "date": "2018-04",
+   "product": "コロコロ・スペシャル デッキ5",
+   "productCode": "corocoroy18"
+  },
+  "DMCOROCOROY19": {
+   "date": "2019-03",
+   "product": "コロコロ・スペシャル デッキ6",
+   "productCode": "corocoroy19"
+  },
+  "DMD01": {
+   "date": "2011-04",
+   "product": "DMD-01 スタートダッシュ・デッキ 火＆自然 編",
+   "productCode": "d01"
+  },
+  "DMD02": {
+   "date": "2011-04",
+   "product": "DMD-02 スタートダッシュ・デッキ 水＆闇 編",
+   "productCode": "d02"
+  },
+  "DMD03": {
+   "date": "2011-11",
+   "product": "DMD-03 ストロング・メタル・デッキ 爆裂ダッシュ",
+   "productCode": "d03"
+  },
+  "DMD04": {
+   "date": "2011-11",
+   "product": "DMD-04 ストロング・メタル・デッキ 最強国技",
+   "productCode": "d04"
+  },
+  "DMD05": {
+   "date": "2012-04",
+   "product": "DMD-05 ライジング・ダッシュ・デッキ 無限アタック!!",
+   "productCode": "d05"
+  },
+  "DMD06": {
+   "date": "2012-04",
+   "product": "DMD-06 ライジング・ダッシュ・デッキ 反撃ブロック!!",
+   "productCode": "d06"
+  },
+  "DMD07": {
+   "date": "2012-11",
+   "product": "DMD-07 変形デッキセット DX鬼ドラゴン",
+   "productCode": "d07"
+  },
+  "DMD08": {
+   "date": "2012-11",
+   "product": "DMD-08 変形デッキセット DX鬼エンジェル",
+   "productCode": "d08"
+  },
+  "DMD09": {
+   "date": "2013-04",
+   "product": "DMD-09 1stデッキ アウトレイジ・ダッシュ",
+   "productCode": "d09"
+  },
+  "DMD10": {
+   "date": "2013-04",
+   "product": "DMD-10 1stデッキ オラクル・ダッシュ",
+   "productCode": "d10"
+  },
+  "DMD11": {
+   "date": "2013-07",
+   "product": "DMD-11 禁断の変形デッキ アウトレイジの書",
+   "productCode": "d11"
+  },
+  "DMD12": {
+   "date": "2013-07",
+   "product": "DMD-12 禁断の変形デッキ オラクルの書",
+   "productCode": "d12"
+  },
+  "DMD13": {
+   "date": "2013-11",
+   "product": "DMD-13 スーパーデッキMAX カツキングと伝説の秘宝",
+   "productCode": "d13"
+  },
+  "DMD14": {
+   "date": "2014-01",
+   "product": "DMD-14 スーパーデッキOMG 逆襲のイズモと聖邪神の秘宝",
+   "productCode": "d14"
+  },
+  "DMD15": {
+   "date": "2014-03",
+   "product": "DMD-15 ビギニング・ドラゴン・デッキ「熱血の戦闘龍」",
+   "productCode": "d15"
+  },
+  "DMD16": {
+   "date": "2014-03",
+   "product": "DMD-16 ビギニング・ドラゴン・デッキ「正義の天聖龍」",
+   "productCode": "d16"
+  },
+  "DMD17": {
+   "date": "2014-03",
+   "product": "DMD-17 ビギニング・ドラゴン・デッキ「神秘の結晶龍」",
+   "productCode": "d17"
+  },
+  "DMD18": {
+   "date": "2014-06",
+   "product": "DMD-18 スーパーVデッキ 燃えよ龍剣 ガイアール",
+   "productCode": "d18"
+  },
+  "DMD19": {
+   "date": "2014-06",
+   "product": "DMD-19 スーパーVデッキ 滅びの龍刃 ディアボロス",
+   "productCode": "d19"
+  },
+  "DMD20": {
+   "date": "2014-11",
+   "product": "DMD-20 勝利の将龍剣ガイオウバーン",
+   "productCode": "d20"
+  },
+  "DMD21": {
+   "date": "2015-04",
+   "product": "DMD-21 デュエマ・スタートデッキ 無敵の火文明",
+   "productCode": "d21"
+  },
+  "DMD22": {
+   "date": "2015-04",
+   "product": "DMD-22 デュエマ・スタートデッキ 破滅の闇文明",
+   "productCode": "d22"
+  },
+  "DMD23": {
+   "date": "2015-04",
+   "product": "DMD-23 デュエマ・スタートデッキ 奇跡の光文明",
+   "productCode": "d23"
+  },
+  "DMD24": {
+   "date": "2015-08",
+   "product": "DMD-24 マスターズ・クロニクル・デッキ ボルメテウス・リターンズ",
+   "productCode": "d24"
+  },
+  "DMD25": {
+   "date": "2015-08",
+   "product": "DMD-25 マスターズ・クロニクル・デッキ ロマノフ 煉獄からの復活",
+   "productCode": "d25"
+  },
+  "DMD26": {
+   "date": "2015-08",
+   "product": "DMD-26 マスターズ・クロニクル・デッキ サバイバー進化論 α to Ω",
+   "productCode": "d26"
+  },
+  "DMD27": {
+   "date": "2015-11",
+   "product": "DMD-27 カスタム変形デッキ 革命VS侵略 爆熱の火文明",
+   "productCode": "d27"
+  },
+  "DMD28": {
+   "date": "2015-11",
+   "product": "DMD-28 カスタム変形デッキ 革命VS侵略 龍極の光文明",
+   "productCode": "d28"
+  },
+  "DMD29": {
+   "date": "2016-04",
+   "product": "DMD-29 革命スタート・デッキ 勝太の疾風速攻",
+   "productCode": "d29"
+  },
+  "DMD30": {
+   "date": "2016-04",
+   "product": "DMD-30 革命スタート・デッキ ルシファーの時間停止",
+   "productCode": "d30"
+  },
+  "DMD31": {
+   "date": "2016-05",
+   "product": "DMD-31 フィールド・スタート・デッキ バサラの禁断",
+   "productCode": "d31"
+  },
+  "DMD32": {
+   "date": "2016-08",
+   "product": "DMD-32 マスターズ・クロニクル・デッキ　2016　聖霊王の創世",
+   "productCode": "d32"
+  },
+  "DMD33": {
+   "date": "2016-08",
+   "product": "DMD-33 マスターズ・クロニクル・デッキ　2016　終焉の悪魔神",
+   "productCode": "d33"
+  },
+  "DMD34": {
+   "date": "2016-11",
+   "product": "DMD-34 DXデュエガチャデッキ 銀刃の勇者ドギラゴン",
+   "productCode": "d34"
+  },
+  "DMD35": {
+   "date": "2016-11",
+   "product": "DMD-35 DXデュエガチャデッキ 禁星の壊者ドキンダム",
+   "productCode": "d35"
+  },
+  "DMEX01": {
+   "date": "2017-10",
+   "product": "DMEX-01 ゴールデン・ベスト",
+   "productCode": "ex01"
+  },
+  "DMEX02": {
+   "date": "2018-07",
+   "product": "DMEX-02 デュエマクエスト・パック ～伝説の最強戦略12～",
+   "productCode": "ex02"
+  },
+  "DMEX03": {
+   "date": "2018-10",
+   "product": "DMEX-03 ペリッ!! スペシャルだらけのミステリーパック",
+   "productCode": "ex03"
+  },
+  "DMEX04": {
+   "date": "2019-01",
+   "product": "DMEX-04 夢の最＆強!!ツインパクト超No.1パック",
+   "productCode": "ex04"
+  },
+  "DMEX05": {
+   "date": "2019-04",
+   "product": "DMEX-05 100%新世界！超GRパック100",
+   "productCode": "ex05"
+  },
+  "DMEX06": {
+   "date": "2019-07",
+   "product": "DMEX-06 絶対王者!! デュエキングパック",
+   "productCode": "ex06"
+  },
+  "DMEX07": {
+   "date": "2019-10",
+   "product": "DMEX-07 必殺!!マキシマム・ザ・マスターパック",
+   "productCode": "ex07"
+  },
+  "DMEX08": {
+   "date": "2020-01",
+   "product": "DMEX-08 謎のブラックボックスパック",
+   "productCode": "ex08"
+  },
+  "DMEX09": {
+   "date": "2020-04",
+   "product": "DMEX-09 Wチームドッキングパック チーム切札＆チームウェイブ",
+   "productCode": "ex09"
+  },
+  "DMEX10": {
+   "date": "2020-04",
+   "product": "DMEX-10 W王国ドッキングパック 鬼札王国＆不死樹王国",
+   "productCode": "ex10"
+  },
+  "DMEX11": {
+   "date": "2020-05",
+   "product": "DMEX-11 Wチームドッキングパック チーム銀河＆チームボンバー",
+   "productCode": "ex11"
+  },
+  "DMEX12": {
+   "date": "2020-07",
+   "product": "DMEX-12 最強戦略!!ドラリンパック",
+   "productCode": "ex12"
+  },
+  "DMEX13": {
+   "date": "2020-10",
+   "product": "DMEX-13 四強集結→最強直結パック",
+   "productCode": "ex13"
+  },
+  "DMEX14": {
+   "date": "2021-02",
+   "product": "DMEX-14 弩闘×十王超ファイナルウォーズ!!!",
+   "productCode": "ex14"
+  },
+  "DMEX15": {
+   "date": "2021-05",
+   "product": "DMEX-15 20周年超感謝メモリアルパック 魂の章 名場面BEST",
+   "productCode": "ex15"
+  },
+  "DMEX16": {
+   "date": "2021-07",
+   "product": "DMEX-16 20周年超感謝メモリアルパック 技の章 英雄戦略パーフェクト20",
+   "productCode": "ex16"
+  },
+  "DMEX17": {
+   "date": "2021-10",
+   "product": "DMEX-17 20周年超感謝メモリアルパック 究極の章 デュエキングMAX",
+   "productCode": "ex17"
+  },
+  "DMEX18": {
+   "date": "2022-02",
+   "product": "DMEX-18 20周年超感謝メモリアルパック 裏の章 パラレル･マスターズ",
+   "productCode": "ex18"
+  },
+  "DMEX19": {
+   "date": "2022-07",
+   "product": "DMEX-19 マスター・ファイナル・メモリアル・パック",
+   "productCode": "ex19"
+  },
+  "DMGUM1": {
+   "date": "2021-04",
+   "product": "SPキングデッキ ジョーの火文明",
+   "productCode": "gum1"
+  },
+  "DMGUM2": {
+   "date": "2021-04",
+   "product": "SPキングデッキ ゼーロJr.の闇文明",
+   "productCode": "gum2"
+  },
+  "DMPCD01": {
+   "date": "2021-01",
+   "product": "DMPCD-01デュエマプレイス・コラボデッキ 超竜の君臨＆天門の降臨",
+   "productCode": "pcd01"
+  },
+  "DMPCD02": {
+   "date": "2022-01",
+   "product": "DMPCD-02 デュエマプレイス・コラボデッキ 竜装の武者＆魔弾の騎士",
+   "productCode": "pcd02"
+  },
+  "DMPCD03": {
+   "date": "2023-02",
+   "product": "DMPCD-03 デュエマプレイス・コラボデッキ 激竜の英雄＆邪眼の始祖",
+   "productCode": "pcd03"
+  },
+  "DMPROMOY1": {
+   "date": "2002",
+   "product": "プロモ限定カード 1期",
+   "productCode": "promoy1"
+  },
+  "DMPROMOY10": {
+   "date": "2011",
+   "product": "プロモ限定カード 10期",
+   "productCode": "promoy10"
+  },
+  "DMPROMOY11": {
+   "date": "2012",
+   "product": "プロモ限定カード 11期",
+   "productCode": "promoy11"
+  },
+  "DMPROMOY12": {
+   "date": "2013",
+   "product": "プロモ限定カード 12期",
+   "productCode": "promoy12"
+  },
+  "DMPROMOY13": {
+   "date": "2014",
+   "product": "プロモ限定カード 13期",
+   "productCode": "promoy13"
+  },
+  "DMPROMOY14": {
+   "date": "2015",
+   "product": "プロモ限定カード 14期",
+   "productCode": "promoy14"
+  },
+  "DMPROMOY15": {
+   "date": "2016",
+   "product": "プロモ限定カード 15期",
+   "productCode": "promoy15"
+  },
+  "DMPROMOY16": {
+   "date": "2017",
+   "product": "プロモ限定カード 16期",
+   "productCode": "promoy16"
+  },
+  "DMPROMOY17": {
+   "date": "2018",
+   "product": "プロモ限定カード 17期",
+   "productCode": "promoy17"
+  },
+  "DMPROMOY18": {
+   "date": "2019",
+   "product": "プロモ限定カード 18期",
+   "productCode": "promoy18"
+  },
+  "DMPROMOY19": {
+   "date": "2020",
+   "product": "プロモ限定カード 19期",
+   "productCode": "promoy19"
+  },
+  "DMPROMOY2": {
+   "date": "2003",
+   "product": "プロモ限定カード 2期",
+   "productCode": "promoy2"
+  },
+  "DMPROMOY20": {
+   "date": "2021",
+   "product": "プロモ限定カード 20期",
+   "productCode": "promoy20"
+  },
+  "DMPROMOY21": {
+   "date": "2022",
+   "product": "プロモ限定カード 21期",
+   "productCode": "promoy21"
+  },
+  "DMPROMOY22": {
+   "date": "2023",
+   "product": "プロモ限定カード 22期",
+   "productCode": "promoy22"
+  },
+  "DMPROMOY23": {
+   "date": "2024",
+   "product": "プロモ限定カード 23期",
+   "productCode": "promoy23"
+  },
+  "DMPROMOY24": {
+   "date": "2025",
+   "product": "プロモ限定カード 24期",
+   "productCode": "promoy24"
+  },
+  "DMPROMOY25": {
+   "date": "2026",
+   "product": "プロモ限定カード 25期",
+   "productCode": "promoy25"
+  },
+  "DMPROMOY3": {
+   "date": "2004",
+   "product": "プロモ限定カード 3期",
+   "productCode": "promoy3"
+  },
+  "DMPROMOY4": {
+   "date": "2005",
+   "product": "プロモ限定カード 4期",
+   "productCode": "promoy4"
+  },
+  "DMPROMOY5": {
+   "date": "2006",
+   "product": "プロモ限定カード 5期",
+   "productCode": "promoy5"
+  },
+  "DMPROMOY6": {
+   "date": "2007",
+   "product": "プロモ限定カード 6期",
+   "productCode": "promoy6"
+  },
+  "DMPROMOY7": {
+   "date": "2008",
+   "product": "プロモ限定カード 7期",
+   "productCode": "promoy7"
+  },
+  "DMPROMOY8": {
+   "date": "2009",
+   "product": "プロモ限定カード 8期",
+   "productCode": "promoy8"
+  },
+  "DMPROMOY9": {
+   "date": "2010",
+   "product": "プロモ限定カード 9期",
+   "productCode": "promoy9"
+  },
+  "DMR01": {
+   "date": "2011-06",
+   "product": "DMR-01 エピソード1 ファースト・コンタクト",
+   "productCode": "r01"
+  },
+  "DMR02": {
+   "date": "2011-09",
+   "product": "DMR-02 エピソード1 ダークサイド",
+   "productCode": "r02"
+  },
+  "DMR03": {
+   "date": "2011-12",
+   "product": "DMR-03 エピソード1 ガイアール・ビクトリー",
+   "productCode": "r03"
+  },
+  "DMR04": {
+   "date": "2012-03",
+   "product": "DMR-04 エピソード1 ライジング・ホープ",
+   "productCode": "r04"
+  },
+  "DMR05": {
+   "date": "2012-06",
+   "product": "DMR-05 エピソード2 ゴールデン・エイジ",
+   "productCode": "r05"
+  },
+  "DMR06": {
+   "date": "2012-09",
+   "product": "DMR-06 エピソード2 ビクトリー・ラッシュ",
+   "productCode": "r06"
+  },
+  "DMR07": {
+   "date": "2012-12",
+   "product": "DMR-07 エピソード2 ゴールデン・ドラゴン",
+   "productCode": "r07"
+  },
+  "DMR08": {
+   "date": "2013-03",
+   "product": "DMR-08 エピソード2 グレイト・ミラクル",
+   "productCode": "r08"
+  },
+  "DMR08S": {
+   "date": "2013-03",
+   "product": "DMR-08S エピソード2 グレイト・ミラクル ~セブン・ヒーローVer. BOX",
+   "productCode": "r08s"
+  },
+  "DMR09": {
+   "date": "2013-06",
+   "product": "DMR-09 エピソード３ レイジVSゴッド",
+   "productCode": "r09"
+  },
+  "DMR10": {
+   "date": "2013-09",
+   "product": "DMR-10 エピソード3 デッド＆ビート",
+   "productCode": "r10"
+  },
+  "DMR11": {
+   "date": "2013-12",
+   "product": "DMR-11 エピソード３ ウルトラＶマスター",
+   "productCode": "r11"
+  },
+  "DMR12": {
+   "date": "2014-02",
+   "product": "DMR-12 エピソード３ オメガ∞マックス",
+   "productCode": "r12"
+  },
+  "DMR13": {
+   "date": "2014-05",
+   "product": "DMR-13 ドラゴン・サーガ 拡張パック第１章 龍解ガイギンガ",
+   "productCode": "r13"
+  },
+  "DMR14": {
+   "date": "2014-09",
+   "product": "DMR-14 ドラゴン・サーガ 拡張パック第２章 暴龍ガイグレン",
+   "productCode": "r14"
+  },
+  "DMR15": {
+   "date": "2014-12",
+   "product": "DMR-15 ドラゴン・サーガ 拡張パック第３章 双剣オウギンガ",
+   "productCode": "r15"
+  },
+  "DMR16極": {
+   "date": "2015-02",
+   "product": "DMR-16極 ドラゴン・サーガ 拡張パック第4章 超戦ガイネクスト×極",
+   "productCode": "r16g"
+  },
+  "DMR16真": {
+   "date": "2015-03",
+   "product": "DMR-16真 ドラゴン・サーガ 拡張パック第4章 超戦ガイネクスト×真",
+   "productCode": "r16s"
+  },
+  "DMR17": {
+   "date": "2015-06",
+   "product": "DMR-17 革命 拡張パック第1章 燃えろドギラゴン!!",
+   "productCode": "r17"
+  },
+  "DMR18": {
+   "date": "2015-09",
+   "product": "DMR-18 革命 拡張パック第2章 時よ止まれミラダンテ!!",
+   "productCode": "r18"
+  },
+  "DMR19": {
+   "date": "2015-12",
+   "product": "DMR-19 革命 拡張パック第3章 禁断のドキンダムX",
+   "productCode": "r19"
+  },
+  "DMR20": {
+   "date": "2016-03",
+   "product": "DMR-20 革命 拡張パック第4章 正体判明のギュウジン丸!!",
+   "productCode": "r20"
+  },
+  "DMR21": {
+   "date": "2016-05",
+   "product": "DMR-21 革命ファイナル 拡張パック第１章 ハムカツ団とドギラゴン剣",
+   "productCode": "r21"
+  },
+  "DMR22": {
+   "date": "2016-09",
+   "product": "DMR-22 革命ファイナル 第2章 世界は0だ!!ブラックアウト!!",
+   "productCode": "r22"
+  },
+  "DMR23": {
+   "date": "2016-12",
+   "product": "DMR-23 革命ファイナル 拡張パック最終章 ドギラゴールデン vs. ドルマゲドンＸ",
+   "productCode": "r23"
+  },
+  "DMRP01": {
+   "date": "2017-03",
+   "product": "DMRP-01 拡張パック新1弾 ジョーカーズ参上！！",
+   "productCode": "rp01"
+  },
+  "DMRP02": {
+   "date": "2017-06",
+   "product": "DMRP-02 拡張パック新2弾 マジでB・A・Dなラビリンス!!",
+   "productCode": "rp02"
+  },
+  "DMRP03": {
+   "date": "2017-09",
+   "product": "DMRP-03 拡張パック新3弾 気分Ｊ･O･E×２メラ冒険！！",
+   "productCode": "rp03"
+  },
+  "DMRP04M": {
+   "date": "2018-01",
+   "product": "DMRP-04 拡張パック新4弾 誕ジョー！マスター・ドルスザク！！～無月の魔凰～",
+   "productCode": "rp04m"
+  },
+  "DMRP04S": {
+   "date": "2017-12",
+   "product": "DMRP-04 拡張パック新4弾 誕ジョー！マスタードラゴン！！～正義ノ裁キ～",
+   "productCode": "rp04s"
+  },
+  "DMRP05": {
+   "date": "2018-03",
+   "product": "DMRP-05 双極篇 拡張パック第１弾 轟快!! ジョラゴンGo Fight!!",
+   "productCode": "rp05"
+  },
+  "DMRP06": {
+   "date": "2018-06",
+   "product": "DMRP-06 双極篇 拡張パック第２弾 逆襲のギャラクシー 卍・獄・殺!!",
+   "productCode": "rp06"
+  },
+  "DMRP07": {
+   "date": "2018-09",
+   "product": "DMRP-07 双極篇 拡張パック第３弾 †ギラギラ†煌世主と終葬のQX!!",
+   "productCode": "rp07"
+  },
+  "DMRP08": {
+   "date": "2018-12",
+   "product": "DMRP-08 双極篇 拡張パック第４弾 超決戦!バラギアラ!!無敵オラオラ輪廻∞",
+   "productCode": "rp08"
+  },
+  "DMRP09": {
+   "date": "2019-03",
+   "product": "DMRP-09 超天篇 拡張パック第１弾 新世界ガチ誕！超ＧＲとオレガ・オーラ!!",
+   "productCode": "rp09"
+  },
+  "DMRP10": {
+   "date": "2019-06",
+   "product": "DMRP-10 超天篇 拡張パック第2弾 青きC.A.P.と漆黒の大卍罪",
+   "productCode": "rp10"
+  },
+  "DMRP11": {
+   "date": "2019-09",
+   "product": "DMRP-11 超天篇 拡張パック第3弾 零誕！魔神おこせジョルネード1059!!",
+   "productCode": "rp11"
+  },
+  "DMRP12": {
+   "date": "2019-12",
+   "product": "DMRP-12 超天篇 拡張パック第4弾 超超超天！覚醒ジョギラゴン vs. 零龍卍誕",
+   "productCode": "rp12"
+  },
+  "DMRP13": {
+   "date": "2020-03",
+   "product": "DMRP-13 十王篇拡張パック第1弾 切札x鬼札 キングウォーズ!!!",
+   "productCode": "rp13"
+  },
+  "DMRP14": {
+   "date": "2020-06",
+   "product": "DMRP-14 十王篇拡張パック第2弾 爆皇×爆誕 ダイナボルト!!!",
+   "productCode": "rp14"
+  },
+  "DMRP15": {
+   "date": "2020-09",
+   "product": "DMRP-15 十王篇拡張パック第3弾 幻龍×凶襲 ゲンムエンペラー!!!",
+   "productCode": "rp15"
+  },
+  "DMRP16": {
+   "date": "2020-12",
+   "product": "DMRP-16 十王篇拡張パック第4弾 百王×邪王 鬼レヴォリューション!!!",
+   "productCode": "rp16"
+  },
+  "DMRP17": {
+   "date": "2021-04",
+   "product": "DMRP-17 王来篇拡張パック第1弾 王星伝説超動",
+   "productCode": "rp17"
+  },
+  "DMRP18": {
+   "date": "2021-06",
+   "product": "DMRP-18 王来篇拡張パック第2弾 禁時王の凶来",
+   "productCode": "rp18"
+  },
+  "DMRP19": {
+   "date": "2021-09",
+   "product": "DMRP-19 王来篇拡張パック第3弾 禁断龍VS禁断竜",
+   "productCode": "rp19"
+  },
+  "DMRP20": {
+   "date": "2021-12",
+   "product": "DMRP-20 王来篇拡張パック第4弾 終末王龍大戦",
+   "productCode": "rp20"
+  },
+  "DMRP21": {
+   "date": "2022-04",
+   "product": "DMRP-21 王来MAX第1弾 鬼ヤバ逆襲S-MAX!!",
+   "productCode": "rp21"
+  },
+  "DMRP22": {
+   "date": "2022-06",
+   "product": "DMRP-22 王来MAX最終弾 切札!マスターCRYMAX!!",
+   "productCode": "rp22"
+  },
+  "DMSD01": {
+   "date": "2017-03",
+   "product": "DMSD-01 NEWヒーローデッキ ジョーのジョーカーズ",
+   "productCode": "sd01"
+  },
+  "DMSD02": {
+   "date": "2017-03",
+   "product": "DMSD-02 NEWヒーローデッキ キラのラビリンス",
+   "productCode": "sd02"
+  },
+  "DMSD03": {
+   "date": "2017-05",
+   "product": "DMSD-03 NEWヒーローデッキ ボルツのB・A・D",
+   "productCode": "sd03"
+  },
+  "DMSD04": {
+   "date": "2018-03",
+   "product": "DMSD-04 ジョーカーズ・弾銃炸裂・スタートデッキ",
+   "productCode": "sd04"
+  },
+  "DMSD05": {
+   "date": "2018-03",
+   "product": "DMSD-05 オウ禍武斗・マッハ炸裂・スタートデッキ",
+   "productCode": "sd05"
+  },
+  "DMSD06": {
+   "date": "2018-05",
+   "product": "DMSD-06 ドルスザク・無月炸裂・スタートデッキ",
+   "productCode": "sd06"
+  },
+  "DMSD07": {
+   "date": "2018-09",
+   "product": "DMSD-07 煌世の剣・Z炸裂・スタートデッキ",
+   "productCode": "sd07"
+  },
+  "DMSD08": {
+   "date": "2019-03",
+   "product": "DMSD-08 超ＧＲスタートデッキ ジョーのガチャメカ・ワンダフォー",
+   "productCode": "sd08"
+  },
+  "DMSD09": {
+   "date": "2019-03",
+   "product": "DMSD-09 超ＧＲスタートデッキ キャップのオレガ・オーラ・デリート",
+   "productCode": "sd09"
+  },
+  "DMSD10": {
+   "date": "2019-05",
+   "product": "DMSD-10 超GRスタートデッキ キラのギラミリオン・ギラクシー",
+   "productCode": "sd10"
+  },
+  "DMSD11": {
+   "date": "2019-06",
+   "product": "DMSD-11 超GRスタートデッキ キャップのWAVEガチャ・パラダイス",
+   "productCode": "sd11"
+  },
+  "DMSD12": {
+   "date": "2019-06",
+   "product": "DMSD-12 超GRスタートデッキ ゼーロのオレガ無月の大罪",
+   "productCode": "sd12"
+  },
+  "DMSD13": {
+   "date": "2019-09",
+   "product": "DMSD-13 超GRメガスタートデッキ ジョーの超ジョーカーズ旋風",
+   "productCode": "sd13"
+  },
+  "DMSD14": {
+   "date": "2020-03",
+   "product": "DMSD-14 キングマスタースタートデッキ ジョーのキリフダッシュ",
+   "productCode": "sd14"
+  },
+  "DMSD15": {
+   "date": "2020-03",
+   "product": "DMSD-15 キングマスタースタートデッキ 鬼札の鬼タイム",
+   "productCode": "sd15"
+  },
+  "DMSD16": {
+   "date": "2020-09",
+   "product": "DMSD-16 キングマスタースタートデッキ ゼーロJr.のムゲンクライム",
+   "productCode": "sd16"
+  },
+  "DMSD17": {
+   "date": "2021-04",
+   "product": "DMSD-17 キングマスタースタートデッキ ジョーのスター進化",
+   "productCode": "sd17"
+  },
+  "DMSD18": {
+   "date": "2021-04",
+   "product": "DMSD-18 キングマスタースタートデッキ ジェンドルのディスペクター",
+   "productCode": "sd18"
+  },
+  "DMSD19": {
+   "date": "2021-09",
+   "product": "DMSD-19 キングマスタースタートデッキ ハイドのディスペクターN・EXT",
+   "productCode": "sd19"
+  },
+  "DMSD20": {
+   "date": "2022-04",
+   "product": "DMSD-20 キングマスタースタートデッキ ジョーのS-MAX進化",
+   "productCode": "sd20"
+  },
+  "DMSD21": {
+   "date": "2022-04",
+   "product": "DMSD-21 キングマスタースタートデッキ アバクの鬼レクスターズ",
+   "productCode": "sd21"
+  },
+  "DMSI": {
+   "date": null,
+   "product": "特別商品限定カード",
+   "productCode": "si"
+  },
+  "DMSP01": {
+   "date": "2017-07",
+   "product": "DMSP-01 ステキ！カンペキ！！ジョーデッキーBOX",
+   "productCode": "sp01"
+  },
+  "DMSP02": {
+   "date": "2021-03",
+   "product": "DMSP-02 超獣王来烈伝",
+   "productCode": "sp02"
+  },
+  "DMSP04": {
+   "date": "2021-07",
+   "product": "DMSP-04 デュエマ・ストロング・ドリーム ジョーカーズGR",
+   "productCode": "sp04"
+  },
+  "DMSPDECK10": {
+   "date": "2024-04",
+   "product": "コロコロ・スペシャル デッキ10",
+   "productCode": "spdeck10"
+  },
+  "DMSPDECK11": {
+   "date": "2024-09",
+   "product": "コロコロ・スペシャル デッキ11",
+   "productCode": "spdeck11"
+  },
+  "DMSPDECK12": {
+   "date": "2025-09",
+   "product": "コロコロ・スペシャル デッキ12",
+   "productCode": "spdeck12"
+  },
+  "DMSPDECK13": {
+   "date": "2026-04",
+   "product": "コロコロ・スペシャル デッキ13",
+   "productCode": "spdeck13"
+  },
+  "DMSPDECK7": {
+   "date": "2020-03",
+   "product": "コロコロ・スペシャル デッキ7",
+   "productCode": "spdeck7"
+  },
+  "DMSPDECK8": {
+   "date": "2020-04",
+   "product": "コロコロ・スペシャル デッキ8",
+   "productCode": "spdeck8"
+  },
+  "DMSPDECK9": {
+   "date": "2023-04",
+   "product": "コロコロ・スペシャル デッキ9",
+   "productCode": "spdeck9"
+  },
+  "DMX01": {
+   "date": "2011-05",
+   "product": "DMX-01 キング・オブ・デュエルロード ストロング7",
+   "productCode": "x01"
+  },
+  "DMX02": {
+   "date": "2011-07",
+   "product": "DMX-02 デッキビルダーDX ハンター･エディション",
+   "productCode": "x02"
+  },
+  "DMX03": {
+   "date": "2011-07",
+   "product": "DMX-03 デッキビルダーDX エイリアン･エディション",
+   "productCode": "x03"
+  },
+  "DMX04": {
+   "date": "2011-10",
+   "product": "DMX-04 フルホイルパック リバイバル・ヒーロー ザ・ハンター",
+   "productCode": "x04"
+  },
+  "DMX05": {
+   "date": "2011-10",
+   "product": "DMX-05 フルホイルパック リバイバル・ヒーロー ザ・エイリアン",
+   "productCode": "x05"
+  },
+  "DMX06": {
+   "date": "2012-02",
+   "product": "DMX-06 大乱闘!ヒーローズ・ビクトリー・パック 燃えるド根性大作戦",
+   "productCode": "x06"
+  },
+  "DMX07": {
+   "date": "2012-02",
+   "product": "DMX-07 大乱闘!ヒーローズ・ビクトリー・パック 咆えろ野生の大作戦",
+   "productCode": "x07"
+  },
+  "DMX08": {
+   "date": "2012-05",
+   "product": "DMX-08 激熱! ガチンコBEST",
+   "productCode": "x08"
+  },
+  "DMX09": {
+   "date": "2012-07",
+   "product": "DMX-09 デッキビルダー鬼DX ガンバ！勝太編",
+   "productCode": "x09"
+  },
+  "DMX10": {
+   "date": "2012-07",
+   "product": "DMX-10 デッキビルダー鬼DX キラリ！レオ編",
+   "productCode": "x10"
+  },
+  "DMX11": {
+   "date": "2012-10",
+   "product": "DMX-11 大決戦オールスター12",
+   "productCode": "x11"
+  },
+  "DMX12": {
+   "date": "2013-01",
+   "product": "DMX-12 エピソード2 ブラック・ボックス・パック",
+   "productCode": "x12"
+  },
+  "DMX13": {
+   "date": "2013-02",
+   "product": "DMX-13 エピソード2 ホワイト・ゼニス・パック",
+   "productCode": "x13"
+  },
+  "DMX14": {
+   "date": "2013-05",
+   "product": "DMX-14 最強戦略 パーフェクト12",
+   "productCode": "x14"
+  },
+  "DMX15": {
+   "date": "2013-10",
+   "product": "DMX-15 フルホイルVSパック 仁義無きロワイヤル",
+   "productCode": "x15"
+  },
+  "DMX16": {
+   "date": "2014-04",
+   "product": "DMX-16 超王道戦略ファンタジスタ１２",
+   "productCode": "x16"
+  },
+  "DMX17": {
+   "date": "2014-07",
+   "product": "DMX-17 龍の祭典！ドラゴン魂フェス！！",
+   "productCode": "x17"
+  },
+  "DMX18": {
+   "date": "2014-10",
+   "product": "DMX-18 三段変形！龍解オールスターズ",
+   "productCode": "x18"
+  },
+  "DMX19": {
+   "date": "2015-01",
+   "product": "DMX-19 スーパーレア100%パック",
+   "productCode": "x19"
+  },
+  "DMX20": {
+   "date": "2015-07",
+   "product": "DMX-20 デッキ一撃完成!! デュエマックス160 ～革命＆侵略～",
+   "productCode": "x20"
+  },
+  "DMX21": {
+   "date": "2015-10",
+   "product": "DMX-21 マスターズ・クロニクル・パック（コミック・オブ・ヒーローズ）",
+   "productCode": "x21"
+  },
+  "DMX22": {
+   "date": "2016-01",
+   "product": "DMX-22 革命 超ブラック・ボックス・パック",
+   "productCode": "x22"
+  },
+  "DMX23": {
+   "date": "2016-06",
+   "product": "DMX-23 革命ファイナル 奥義伝授!! デッキLv.マックスパック",
+   "productCode": "x23"
+  },
+  "DMX24": {
+   "date": "2016-10",
+   "product": "DMX-24 革命ファイナル 輝け！デュエデミー賞パック",
+   "productCode": "x24"
+  },
+  "DMX25": {
+   "date": "2017-01",
+   "product": "DMX-25 ファイナル・メモリアル・パック　～Ｅ１・Ｅ２・Ｅ３編～",
+   "productCode": "x25"
+  },
+  "DMX26": {
+   "date": "2017-02",
+   "product": "DMX-26 ファイナル・メモリアル・パック ～DS・Rev・RevF編～",
+   "productCode": "x26"
+  }
+ }
+}
