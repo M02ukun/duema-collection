@@ -1,9 +1,8 @@
 import { useState } from 'react';
-import type { CardDb, MasterCard } from '../carddb';
-import type { NameIndex } from '../namerec';
+import { normSet, type CardDb, type MasterCard } from '../carddb';
 import { warpCard } from '../cardDetect';
 import { detectCards } from '../multiDetect';
-import { identifyCard, judge, type IdentifyResult, type Verdict } from '../identify';
+import { identifyByIllust, judge, type IdentifyResult, type Verdict } from '../identify';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
 import type { Civilization } from '../types';
@@ -17,6 +16,11 @@ interface Item {
   on: boolean;
   /** 判別の確かさ（judge の結果）。判別前は null */
   verdict: Verdict | null;
+  /**
+   * どの刷りか決まっている（同じ名前のカードが1種類しかない、または下のイラスト一覧から選んだ）。
+   * イラストだけの判別では番号を読まないので、同じ名前が複数あると決まらない
+   */
+  printFixed: boolean;
 }
 
 /**
@@ -24,23 +28,29 @@ interface Item {
  * （テスト写真の5枚で、そのままだと1位が正しいのは3枚、四辺を 3% 内側に切ると5枚とも正しかった）。
  * ただしスリーブなしのカードでは、内側に切ると外枠が欠けてかえって悪くなる（合成テスト100枚で正解 49 → 38）。
  * そこで両方をAIに渡し、カードごとに似ているほうを使う（スリーブあり 40 → 46、なし 49 → 46、テスト写真 5枚とも正解）。
- * AIの計算が1回増える（1枚あたり数百ms）が、OCR を省ける高速パスに入る数が増えるぶんで取り返せる見込み
+ * イラストだけの判別に変えたあとも残す。AIの計算は1枚2回になる（Node で1回およそ 0.8〜0.9 秒）が、
+ * 1回にするとスリーブありかなしのどちらかで正解が大きく減り（上の数字）、「要確認」が増えて手で直す時間のほうが長くなるため
  */
 const AI_INSET = 0.03;
 
 /**
- * AIの似ている度合いがこれ未満なら、カードでない物とみなして名前・コストの読み取り（1枚あたり数秒）を省く。
- * 写真の中のカードでない所（机・床・袋・ティッシュ・ポケモンのスリーブ束等）は 0.16〜0.47、本物のカードは
- * 劣化させた合成テストの最低でも 0.56 だった。本物のカードを取りこぼさないよう、0.56 から十分離した 0.45 にする
- * （0.45〜0.5 のカードでない物は、従来どおり全部読んでから「カードじゃないかも」に分ける）
+ * 名前に対応する刷りを1枚選ぶ（所持カードは刷り＝収録番号ごとのレコードで持つので、名前だけでは登録できない）。
+ * 1. パックを固定しているなら、そのパックの刷り
+ * 2. AIの候補に入っている刷りのうち、いちばん上（イラストがいちばん近い刷り）
+ * 3. どちらもなければ、その名前の最初の刷り（cardDb.sameName の先頭＝新しい刷り）
  */
-const SKIP_OCR_BELOW_SIM = 0.45;
+function representative(cardDb: CardDb, name: string, res: IdentifyResult | null, lockedSet: string): MasterCard | null {
+  const same = cardDb.sameName(name);
+  if (lockedSet) {
+    const inSet = same.find((c) => normSet(c.set) === normSet(lockedSet));
+    if (inSet) return inSet;
+  }
+  return res?.ranked.find((x) => x.card.name === name)?.card ?? same[0] ?? null;
+}
 
 /** 机に並べた複数のカードを1枚の写真から判別して、まとめて登録する */
-export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister, notify }: {
+export function MultiPanel({ cardDb, lockedSet, onRegister, notify }: {
   cardDb: CardDb;
-  nameIndex: NameIndex;
-  knownSets: string[];
   lockedSet: string;
   onRegister: (cards: { card: MasterCard; n: number }[]) => Promise<void>;
   notify: (m: string) => void;
@@ -63,15 +73,16 @@ export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister
       const found = detectCards(img);
       if (!found.length) { setError('カードが見つかりませんでした。無地の机に、少し間をあけて並べて撮ってください'); return; }
       const cards = found.map((d) => warpCard(img, d.corners, 1300));
-      const list: Item[] = cards.map((c) => ({ photo: c.toDataURL('image/jpeg', 0.6), res: null, names: [], pick: null, on: false, verdict: null }));
+      const list: Item[] = cards.map((c) => ({ photo: c.toDataURL('image/jpeg', 0.6), res: null, names: [], pick: null, on: false, verdict: null, printFixed: false }));
       setItems(list);
       for (let i = 0; i < cards.length; i++) {
         setBusy(`判別しています… ${i + 1}/${cards.length}`);
-        const r = await identifyCard(cards[i], { cardDb, nameIndex, knownSets, lockedSet, aiInset: AI_INSET, skipOcrBelowSim: SKIP_OCR_BELOW_SIM });
-        const order = [...r.exact, ...r.ranked.map((x) => x.card)];
-        const names = [...new Set(order.map((c) => c.name))].slice(0, 6);
+        // イラスト（AIの照合）だけで判別する。番号・名前・コストの文字の読み取りはしない（1枚あたり数秒かかるため）
+        const r = await identifyByIllust(cards[i], { cardDb, aiInset: AI_INSET });
+        const names = [...new Set(r.ranked.map((x) => x.card.name))].slice(0, 6);
+        const pick = names.length ? representative(cardDb, names[0], r, lockedSet) : null;
         const verdict = judge(r);
-        list[i] = { ...list[i], res: r, names, pick: order[0] ?? null, on: !!order[0] && verdict === 'sure', verdict };
+        list[i] = { ...list[i], res: r, names, pick, on: !!pick && verdict === 'sure', verdict, printFixed: !!pick && cardDb.sameName(pick.name).length <= 1 };
         setItems([...list]);
       }
       URL.revokeObjectURL(img.src);
@@ -115,15 +126,21 @@ export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister
         <div className="multi-body">
           {!x.res ? <span className="hint">待機中</span> : !x.pick ? <span className="hint">判別できませんでした</span> : (
             <>
-              <select value={x.pick.name} onChange={(e) => update(i, { pick: cardDb.sameName(e.target.value)[0] ?? null, on: true })}>
+              <select value={x.pick.name} onChange={(e) => {
+                const pick = representative(cardDb, e.target.value, x.res, lockedSet);
+                update(i, { pick, on: !!pick, printFixed: !!pick && cardDb.sameName(pick.name).length <= 1 });
+              }}>
                 {x.names.map((n) => <option key={n} value={n}>{n}</option>)}
               </select>
               {x.verdict === 'check' && <span className="multi-warn">要確認（候補が合っているか確かめてください）</span>}
               {x.verdict === 'notCard' && <span className="multi-warn">デュエマのカードではないかも</span>}
+              {same.length > 1 && !x.printFixed && (
+                <span className="hint">刷は未確定（イラストがいちばん近い刷で登録します。違えば下から選んでください）</span>
+              )}
               {same.length > 1 && (
                 <div className="multi-ills">
                   {same.map((c) => (
-                    <button key={c.id} className={c.id === x.pick!.id ? 'on' : ''} onClick={() => update(i, { pick: c, on: true })} title={`${c.set} ${c.no}`}>
+                    <button key={c.id} className={c.id === x.pick!.id ? 'on' : ''} onClick={() => update(i, { pick: c, on: true, printFixed: true })} title={`${c.set} ${c.no}`}>
                       <CardThumb card={c} fallback={<CostBadge cost={c.cost} civs={c.civ as Civilization[]} />} />
                       <span>{c.set}</span>
                     </button>
@@ -153,6 +170,7 @@ export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister
           <input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
         </label>
       </div>
+      <p className="hint">イラストだけで高速に判別します（番号は読まないので、刷は未確定になります）</p>
       {busy && <p className="progress-line"><span className="spinner" />{busy}</p>}
       {error && <p className="error">{error}</p>}
       {items.length > 0 && (
@@ -161,7 +179,7 @@ export function MultiPanel({ cardDb, nameIndex, knownSets, lockedSet, onRegister
         </ul>
       )}
       {notCards.length > 0 && (
-        // AIの似ている度合いも名前の読み取りも低いもの（机の上の小物・別のゲームのカード等）は、
+        // AIの似ている度合いが低いもの（机の上の小物・別のゲームのカード等）は、
         // 消さずに折りたたんで下に分ける。本物のカードが紛れていても、開けば登録できる
         <details className="multi-notcard">
           <summary>カードじゃないかも（{notCards.length}件）</summary>

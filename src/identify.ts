@@ -10,6 +10,7 @@ import { recognizeCode } from './ocr';
 import { loadFeatures, matchImage } from './imagerec';
 import { matchEmbed } from './embed';
 import { costCivScore, readCiv, readCost, type CostCiv } from './costciv';
+import { illustVerdict, NOT_CARD_SIM, summarizeTop } from '../shared/illustJudge.mjs';
 
 export interface IdentifyResult extends NameRecResult {
   exact: MasterCard[];
@@ -25,6 +26,11 @@ export interface IdentifyResult extends NameRecResult {
   fast: boolean;
   /** 候補1位のカード名に対する、名前の読み取りの一致度（0〜1。名前を読んでいなければ null） */
   nameScore: number | null;
+  /**
+   * イラストだけで判別した（identifyByIllust。番号を読んでいないので、どの刷りかは決まっていない）。
+   * このとき fast は「自動でチェックを入れてよい」（illustVerdict が sure）の意味になる
+   */
+  illustOnly?: boolean;
 }
 
 /**
@@ -51,13 +57,12 @@ const FAST_MIN_MARGIN = 0.08;
 /** 判別の確かさ。sure: 自動で登録にチェック／check: 候補はあるが要確認／notCard: デュエマのカードではなさそう */
 export type Verdict = 'sure' | 'check' | 'notCard';
 
-/**
- * カードでない物とみなす、AIの似ている度合いの上限。
+/*
+ * カードでない物とみなす、AIの似ている度合いの上限 NOT_CARD_SIM（0.5）は shared/illustJudge.mjs にある（イラストだけの判別と共通）。
  * 写真の中のカードでない所（机・床・袋・ポケモンのスリーブ束・ティッシュ・プレイマット・無地やノイズ画像）は 0.16〜0.47、
  * 本物のカードは合成テストの最低でも 0.56（5%点 0.67）、実写真・実機のスクリーンショットの切り出しは 0.64 以上だった。
  * 本物のカードを外さないことを優先し、カードでない物の最大 0.47 の少し上の 0.5 にする
  */
-const NOT_CARD_SIM = 0.5;
 
 /**
  * AIの1位と、名前の読み取りやコスト・文明が同じカードを推しているときに「判別できた」とする、別の名前のカードとの差の下限。
@@ -79,6 +84,8 @@ export function judge(r: IdentifyResult): Verdict {
   if (r.aiName != null && r.topSim < NOT_CARD_SIM && name < 0.6) return 'notCard';
   if (!pick) return 'check';
   if (r.fast) return 'sure';
+  // イラストだけの判別では、名前・コストの裏づけがないので、AIの差だけで決めた sure（fast）以外は要確認
+  if (r.illustOnly) return 'check';
   const aiAgrees = r.aiName === pick.name;
   // 読み取ったコストが合う（+0.5）。文明が少しずれていても 0.4 は残る。コストが読めない・合わないと届かない
   const costCivOk = !!r.costCiv && costCivScore(r.costCiv, pick) >= 0.4;
@@ -219,4 +226,35 @@ export async function identifyCard(card: HTMLCanvasElement, o: {
   const pickName = ranked[0]?.card.name;
   const nameScore = Math.max(0, ...r.candidates.filter((c) => c.cards.some((x) => x.name === pickName)).map((c) => c.score));
   return { ...r, exact, ranked, costCiv: cc, topSim, margin, aiName, fast: false, nameScore };
+}
+
+/**
+ * イラストだけでカードを判別する（まとめて撮る用）。番号・名前・コストの文字の読み取り（Tesseract）と
+ * 色の配置の照合はしない。枠の色（文明）も使わない（まとめ撮りではスリーブや濃い灰色のふちを闇と読んでしまい、
+ * 正しいカードを「食い違い」として下げるため。shared/illustJudge.mjs の illustVerdict の説明）。
+ * 同じイラストの再録はAIでは見分けられないので、どの刷りかは決まらない（呼び出し側で「刷は未確定」と表示する）。
+ * 確かさの決め方と閾値は shared/illustJudge.mjs
+ */
+export async function identifyByIllust(card: HTMLCanvasElement, o: {
+  cardDb: CardDb;
+  /** identifyCard の aiInset と同じ（そのままの画像と、四辺をこの割合だけ内側に切った画像の、似ているほうを使う） */
+  aiInset?: number;
+}): Promise<IdentifyResult> {
+  const { cardDb } = o;
+  const ins = Math.max(0, Math.min(0.1, o.aiInset ?? 0));
+  const crops = ins ? [card, cropCard(card, { x: ins, y: ins, w: 1 - 2 * ins, h: 1 - 2 * ins }, 448)] : [card];
+  const em = await matchEmbed(crops).catch((e) => { console.warn(e); return null; });
+  const s = summarizeTop(em?.top ?? [], (id) => cardDb.byId.get(id)?.name);
+  const verdict = illustVerdict({ aiName: s.aiName, topSim: s.topSim, margin: s.margin });
+  // 並び順はAIの似ている順そのまま（点数は identifyCard の高速パスと同じく、1位との差 0.12 で 0 になる AIの点数）。
+  // 同じ名前の刷りもイラストが似ている順に並ぶので、その名前の先頭が「いちばんイラストが近い刷り」になる
+  const ranked = (em?.top ?? [])
+    .map((t) => ({ card: cardDb.byId.get(t.id), score: 0.9 * Math.max(0, Math.min(1, 1 - (s.topSim - t.sim) / 0.12)) }))
+    .filter((x): x is { card: MasterCard; score: number } => !!x.card)
+    .slice(0, 12);
+  console.debug('identifyByIllust', { name: s.aiName, topSim: +s.topSim.toFixed(3), margin: +s.margin.toFixed(3), verdict });
+  return {
+    candidates: [], lines: [], preview: '', exact: [], ranked, costCiv: null,
+    topSim: s.topSim, margin: s.margin, aiName: s.aiName, fast: verdict === 'sure', nameScore: null, illustOnly: true,
+  };
 }

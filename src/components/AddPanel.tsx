@@ -191,9 +191,9 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
           )}
         </section>
       )}
-      {cardDb && nameIndex && (
+      {cardDb && (
         <section className="panel">
-          <MultiPanel cardDb={cardDb} nameIndex={nameIndex} knownSets={knownSets} lockedSet={lockedSet} notify={notify}
+          <MultiPanel cardDb={cardDb} lockedSet={lockedSet} notify={notify}
             onRegister={async (list) => {
               for (const { card, n } of list) {
                 await addMaster(card, n);
