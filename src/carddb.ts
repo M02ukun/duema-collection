@@ -4,6 +4,9 @@
  */
 import Dexie from 'dexie';
 import type { Civilization } from './types';
+import { kanaSkeleton, normName, searchByName } from '../shared/nameSearch.mjs';
+
+export { normName };
 
 export interface MasterCard {
   /** 公式サイトのカードID（例: dm25sd1-002） */
@@ -54,15 +57,6 @@ export function normNo(s: string): string {
 }
 export const codeKey = (set: string, no: string) => `${normSet(set)}#${normNo(no)}`;
 
-/** 名前検索用: カタカナ→ひらがな、全角英数→半角、記号・空白を除いて小文字に */
-export function normName(s: string): string {
-  return s
-    .normalize('NFKC')
-    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
-    .replace(/[\s・=＝\-ー〜~「」『』“”"'!！?？.,、。/]/g, '')
-    .toLowerCase();
-}
-
 // 読み込んだカードリストを端末に保存しておく（オフラインでも使えるように）
 const store = new Dexie('duema-cardlist') as Dexie & { lists: Dexie.Table<{ key: string; data: CardList }, string> };
 store.version(1).stores({ lists: 'key' });
@@ -73,6 +67,7 @@ export class CardDb {
   readonly sets: string[];
   readonly productName = new Map<string, string>();
   private readonly names: string[];
+  private readonly skeletons: string[];
   /** 同じ名前のカード（再録・別イラスト）をまとめたもの */
   readonly byName = new Map<string, MasterCard[]>();
   readonly byId = new Map<string, MasterCard>();
@@ -90,6 +85,7 @@ export class CardDb {
     }
     this.sets = [...new Set(list.cards.map((c) => normSet(c.set)))];
     this.names = list.cards.map((c) => normName(c.name));
+    this.skeletons = this.names.map(kanaSkeleton);
     for (const c of list.cards) {
       this.byId.set(c.id, c);
       if (!this.nameOfNorm.has(normName(c.name))) this.nameOfNorm.set(normName(c.name), c.name);
@@ -143,7 +139,8 @@ export class CardDb {
 
   /**
    * 名前・番号で検索。"25sd1 2" のようにパック記号と番号の一部でも探せる。
-   * 名前が前方一致するものを先に並べる。
+   * 名前は部分一致・空白区切りの断片AND・飛び飛び一致まで拾い、
+   * 完全一致 > 前方一致 > 部分一致 の順に並べる（shared/nameSearch.mjs）。
    */
   search(query: string, limit = 200): MasterCard[] {
     const q = query.trim();
@@ -160,20 +157,22 @@ export class CardDb {
       const hits = this.cardsOfSet(q);
       if (hits.length) return hits.slice(0, limit * 4);
     }
-    const nq = normName(q);
-    if (!nq) return [];
-    const exact: MasterCard[] = [];
-    const prefix: MasterCard[] = [];
-    const inner: MasterCard[] = [];
-    const cards = this.list.cards;
-    for (let i = 0; i < cards.length; i++) {
-      const idx = this.names[i].indexOf(nq);
-      if (idx === 0 && this.names[i].length === nq.length) exact.push(cards[i]);
-      else if (idx === 0) prefix.push(cards[i]);
-      else if (idx > 0) inner.push(cards[i]);
-      if (prefix.length >= limit) break;
+    // 「パック記号 名前の断片」形式（例: 25sd1 モモキング）
+    const sm = q.match(/^([A-Za-z0-9-]{3,10})[\s　]+(.+)$/);
+    if (sm && this.sets.includes(normSet(sm[1]))) {
+      const inSet = this.list.cards
+        .map((c, i) => ({ c, i }))
+        .filter(({ c }) => normSet(c.set) === normSet(sm[1]));
+      const hits = searchByName(
+        inSet.map(({ c }) => c),
+        inSet.map(({ i }) => this.names[i]),
+        inSet.map(({ i }) => this.skeletons[i]),
+        sm[2],
+        limit,
+      );
+      if (hits.length) return hits;
     }
-    return [...exact, ...prefix, ...inner].slice(0, limit);
+    return searchByName(this.list.cards, this.names, this.skeletons, q, limit);
   }
 }
 

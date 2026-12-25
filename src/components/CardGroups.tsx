@@ -14,7 +14,7 @@ export interface Group {
  * 同じ名前のカードを1行にまとめ、イラストを横スクロールで選べるようにする。
  * イラストごとに −/＋ で枚数を増減できる。
  */
-export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持', onChange, highlight, note }: {
+export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持', onChange, highlight, note, selectedId }: {
   groups: Group[];
   cardDb: CardDb;
   owned?: Map<string, number>;
@@ -26,6 +26,8 @@ export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持
   highlight?: boolean;
   /** カードごとの補足（点数など） */
   note?: (m: MasterCard) => string;
+  /** キーボード操作で選んでいるカード（枠を強調する） */
+  selectedId?: string;
 }) {
   return (
     <div className="groups">
@@ -48,7 +50,7 @@ export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持
                 const n = cnt?.get(m.id) ?? 0;
                 const hit = highlight && g.first.has(m.id);
                 return (
-                  <div key={m.id} className={`group-card ${hit ? 'hit' : ''} ${n ? 'owned' : ''}`}>
+                  <div key={m.id} className={`group-card ${hit ? 'hit' : ''} ${n ? 'owned' : ''} ${selectedId === m.id ? 'kbd-selected' : ''}`}>
                     <button className="cand-card" onClick={() => onChange(m, 1)} title={`${m.name} ${m.set} ${m.no}`}>
                       <CardThumb card={m} big fallback={<CostBadge cost={m.cost} civs={m.civ as Civilization[]} />} />
                       {n > 0 && <span className="grid-count">×{n}</span>}

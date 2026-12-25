@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useBackLayer } from '../history';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
@@ -37,6 +37,14 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const ownedSets = useLiveQuery(() => db.cards.orderBy('setCode').uniqueKeys(), []) as string[] | undefined;
   const [scan, setScan] = useState<OcrResult | null>(null);
   const [query, setQuery] = useState('');
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchBoxRef = useRef<HTMLDivElement>(null);
+  /** 直前に登録したカード（検索を消した後も「もう1枚」足せるように） */
+  const [lastAdded, setLastAdded] = useState<MasterCard | null>(null);
+  /** キーボード操作で選んでいる候補（グループ番号と、その中の刷の番号） */
+  const [sel, setSel] = useState({ g: 0, c: 0 });
+  /** ↑↓で候補選択に入った状態（この間だけ←→を刷の選択に使う。通常は文字カーソル移動） */
+  const [kbdActive, setKbdActive] = useState(false);
   const [manual, setManual] = useState<{ key: number; values: Partial<FormValues> } | null>(null);
 
   const nameIndex = useMemo(() => (cardDb ? new NameIndex(cardDb) : null), [cardDb]);
@@ -118,8 +126,14 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
 
   const results = useMemo(() => (cardDb && query ? cardDb.search(query) : []), [cardDb, query]);
 
-  /** イラストごとの −/＋。0枚になっても記録は残す（一覧の「0枚も表示」で見える） */
-  async function change(m: MasterCard, delta: number) {
+  /**
+   * イラストごとの −/＋。0枚になっても記録は残す（一覧の「0枚も表示」で見える）。
+   * 登録で所持数が更新されると再描画・画像の遅延読み込み・同期バナーの出入りで
+   * ブラウザのスクロール位置調整（scroll anchoring）が働き、画面が上へ飛ぶことが
+   * あるため、操作前の位置を覚えて、意図しない移動があれば戻す。
+   */
+  async function change(m: MasterCard, delta: number, keepScroll = true) {
+    const y = window.scrollY;
     const n = owned?.get(m.id) ?? 0;
     if (delta > 0) {
       await addMaster(m, delta);
@@ -129,6 +143,37 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
       await db.cards.update(m.id, { count: Math.max(0, n + delta), updatedAt: Date.now() });
       if (targetBox) await changeBoxItem(targetBox.id, m, delta, false);
       notify(`${m.name} を減らしました（${Math.max(0, n + delta)}枚）`);
+    }
+    if (keepScroll) {
+      requestAnimationFrame(() => {
+        if (Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
+      });
+    }
+  }
+
+  /** 検索ボックスへフォーカスを戻し、検索欄がヘッダーの下に見える位置へ寄せる */
+  function focusSearch() {
+    const box = searchBoxRef.current;
+    if (box) {
+      const top = box.getBoundingClientRect().top + window.scrollY - 64;
+      window.scrollTo(0, Math.max(0, top));
+    }
+    searchInputRef.current?.focus({ preventScroll: true });
+  }
+
+  /**
+   * 検索結果からの登録。登録したら検索語を消して検索ボックスに戻り、
+   * そのまま次のカード名を打てるようにする。同じカードを続けて足したい
+   * ときは、検索欄の下に出る「もう1枚」ボタンで足せる。
+   */
+  async function changeFromSearch(m: MasterCard, delta: number) {
+    await change(m, delta, delta < 0);
+    if (delta > 0) {
+      setLastAdded(m);
+      setQuery('');
+      setSel({ g: 0, c: 0 });
+      setKbdActive(false);
+      requestAnimationFrame(focusSearch);
     }
   }
 
@@ -141,6 +186,35 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
     [cardDb, scanHits],
   );
   const resultGroups = useMemo(() => (cardDb ? cardDb.groupByName(results) : []), [cardDb, results]);
+
+  const selGroup = resultGroups[Math.min(sel.g, Math.max(0, resultGroups.length - 1))];
+  const selCard = selGroup?.cards[Math.min(sel.c, Math.max(0, selGroup.cards.length - 1))];
+
+  /** 検索欄でのキーボード操作: ↑↓で候補、←→で刷、Enterで登録、Escでクリア */
+  function onSearchKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.nativeEvent.isComposing) return; // IME変換中のEnter等を誤爆しない
+    if (e.key === 'Escape') {
+      setQuery('');
+      setSel({ g: 0, c: 0 });
+      setKbdActive(false);
+      return;
+    }
+    if (!resultGroups.length) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      setKbdActive(true);
+      const d = e.key === 'ArrowDown' ? 1 : -1;
+      setSel((prev) => ({ g: Math.min(resultGroups.length - 1, Math.max(0, prev.g + d)), c: 0 }));
+    } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && kbdActive) {
+      if (!selGroup) return;
+      e.preventDefault();
+      const d = e.key === 'ArrowRight' ? 1 : -1;
+      setSel((prev) => ({ g: prev.g, c: Math.min(selGroup.cards.length - 1, Math.max(0, prev.c + d)) }));
+    } else if (e.key === 'Enter' && selCard) {
+      e.preventDefault();
+      void changeFromSearch(selCard, 1);
+    }
+  }
 
   function onScan(r: OcrResult) {
     setScan(r);
@@ -205,13 +279,28 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
 
       {cardDb ? (
         <section className="panel">
-          <div className="search-box">
-            <IconSearch />
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="カード名・パック番号で検索" />
+          <div className="search-sticky" ref={searchBoxRef}>
+            <div className="search-box">
+              <IconSearch />
+              <input type="search" ref={searchInputRef} value={query}
+                onChange={(e) => { setQuery(e.target.value); setSel({ g: 0, c: 0 }); setKbdActive(false); }}
+                onKeyDown={onSearchKeyDown}
+                placeholder="カード名・パック番号で検索（断片や空白区切りでも可）" />
+            </div>
+            {lastAdded && !query && (
+              <div className="last-added">
+                <span>直前: {lastAdded.name}（{lastAdded.set} {lastAdded.no}）所持{owned?.get(lastAdded.id) ?? 0}枚</span>
+                <button className="btn small" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
+              </div>
+            )}
           </div>
-          {query && !results.length && <p className="hint">該当するカードがありません</p>}
+          {query && !results.length && <p className="hint">該当するカードがありません。漢字の一部や、空白で区切った断片でも探せます</p>}
           {results.length > 0 && (
-            <CardGroups groups={resultGroups} cardDb={cardDb} owned={owned} onChange={change} highlight={/^[A-Za-z0-9-]{3,10}(\s|$)/.test(query.trim())} />
+            <>
+              <p className="hint">↑↓で候補を選ぶと←→で刷を選べます。Enterで登録し、検索欄に戻ります</p>
+              <CardGroups groups={resultGroups} cardDb={cardDb} owned={owned} onChange={changeFromSearch}
+                highlight={/^[A-Za-z0-9-]{3,10}(\s|$)/.test(query.trim())} selectedId={selCard?.id} />
+            </>
           )}
         </section>
       ) : (

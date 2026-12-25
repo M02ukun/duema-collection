@@ -16,6 +16,8 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; }
+/* 登録時の再描画・画像読み込みでスクロール位置が勝手に調整されて飛ぶのを防ぐ */
+html { overflow-anchor: none; }
 .app { max-width: 720px; margin: 0 auto; min-height: 100vh; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 header { position: sticky; top: 0; z-index: 8; display: flex; align-items: center; gap: 10px; padding: 12px 16px; padding-top: calc(12px + env(safe-area-inset-top)); background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
 header h1 { margin: 0; font-size: 17px; font-weight: 700; letter-spacing: .02em; }
@@ -216,6 +218,11 @@ details[open].manual > summary::after, details[open].fold > summary::after { tra
 .search-box svg { width: 18px; height: 18px; flex: none; }
 .search-box input { flex: 1; background: transparent; border: 0; padding: 11px 0; }
 .search-box:focus-within { box-shadow: 0 0 0 1.5px var(--accent); }
+/* 手打ち登録の検索欄は、候補を下まで見ても常に見えるよう固定する（ヘッダーの下） */
+.search-sticky { position: sticky; top: calc(50px + env(safe-area-inset-top)); z-index: 6; background: var(--panel); padding: 8px 0; margin: -8px 0; display: flex; flex-direction: column; gap: 8px; }
+.last-added { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
+.last-added span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-card.kbd-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .ocr-debug { font-size: 13px; }
 .ocr-debug .hint { margin-top: 6px; word-break: break-all; }
 .group-meta { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }
