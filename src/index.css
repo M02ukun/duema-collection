@@ -225,14 +225,16 @@ details[open].manual > summary::after, details[open].fold > summary::after { tra
 .keep-query { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--sub); cursor: pointer; }
 .last-added-wrap { display: flex; flex-direction: column; gap: 4px; }
 .same-name-hint { margin: 2px 0 0; font-size: 12px; }
-.same-name-strip { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; }
-.same-name-item { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 64px; padding: 4px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--sub); font: inherit; font-size: 11px; cursor: pointer; }
+.same-name-strip { position: relative; display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 6px; }
+.same-name-item { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 64px; padding: 4px; background: none; border: 1px solid var(--line); border-radius: 8px; color: var(--sub); font: inherit; font-size: 11px; cursor: pointer; scroll-margin-inline: 8px; }
 .same-name-item.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .same-name-item .thumb { width: 52px; height: auto; border-radius: 4px; }
 .same-name-fallback { display: grid; place-items: center; width: 52px; height: 73px; background: var(--accent-soft); border-radius: 4px; }
 .same-name-set { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .same-name-count { font-weight: 600; }
 .group-card.kbd-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+/* キーボード選択へのスクロール追従時、固定ヘッダー＋検索欄の下に隠れない余白と、列の端に張り付かない余白 */
+.group-card { scroll-margin-top: calc(150px + env(safe-area-inset-top)); scroll-margin-inline: 12px; }
 .ocr-debug { font-size: 13px; }
 .ocr-debug .hint { margin-top: 6px; word-break: break-all; }
 .group-meta { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--sub); }

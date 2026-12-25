@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { CardDb, MasterCard } from '../carddb';
 import { CIV_COLORS, type Civilization } from '../types';
 import { CardThumb } from './AddPanel';
@@ -14,7 +15,7 @@ export interface Group {
  * 同じ名前のカードを1行にまとめ、イラストを横スクロールで選べるようにする。
  * イラストごとに −/＋ で枚数を増減できる。
  */
-export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持', onChange, highlight, note, selectedId }: {
+export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持', onChange, highlight, note, selectedId, followSelected }: {
   groups: Group[];
   cardDb: CardDb;
   owned?: Map<string, number>;
@@ -28,9 +29,24 @@ export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持
   note?: (m: MasterCard) => string;
   /** キーボード操作で選んでいるカード（枠を強調する） */
   selectedId?: string;
+  /** 選択が動いたらスクロールを追従させるか（キーボード操作中だけtrueにする。
+   *  入力中に候補が変わるたび画面が動かないよう、常時追従にはしない） */
+  followSelected?: boolean;
 }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  /**
+   * キーボード選択が動いたら、選んでいる刷が見える位置までスクロールを追従させる。
+   * ←→では刷の列（横スクロール）、↑↓では候補グループ（縦方向）が画面外に
+   * 出ることがあるため、両方向とも最小限だけ動かす（nearest）。
+   * 固定表示のヘッダー・検索欄に隠れないよう、余白はCSSのscroll-marginで確保する。
+   */
+  useEffect(() => {
+    if (!selectedId || !followSelected) return;
+    const el = rootRef.current?.querySelector<HTMLElement>('.group-card.kbd-selected');
+    el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedId, followSelected]);
   return (
-    <div className="groups">
+    <div className="groups" ref={rootRef}>
       {groups.map((g) => {
         const cnt = counts ?? owned;
         const total = g.cards.reduce((s, c) => s + (cnt?.get(c.id) ?? 0), 0);

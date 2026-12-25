@@ -39,6 +39,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
+  const sameNameStripRef = useRef<HTMLDivElement>(null);
   /** 直前に登録したカード（検索を消した後も「もう1枚」や別イラストを足せるように） */
   const [lastAdded, setLastAdded] = useState<MasterCard | null>(null);
   /** 登録後も検索語を残すか（同じカードの別イラストを続けて入れる人向け。既定は消す） */
@@ -50,6 +51,22 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   /** ↑↓で候補選択に入った状態（この間だけ←→を刷の選択に使う。通常は文字カーソル移動） */
   const [kbdActive, setKbdActive] = useState(false);
   const [manual, setManual] = useState<{ key: number; values: Partial<FormValues> } | null>(null);
+
+  /**
+   * 直前バーの同名刷列で、直前に登録した刷が見えるよう横スクロールだけ追従させる。
+   * 刷が多いカードでは登録した刷が列の右の方にあって画面外になるため。
+   * ページ全体は動かさない（列のscrollLeftだけを最小限調整する）。
+   */
+  useEffect(() => {
+    const strip = sameNameStripRef.current;
+    const cur = strip?.querySelector<HTMLElement>('.same-name-item.current');
+    if (!strip || !cur) return;
+    const pad = 8;
+    const left = cur.offsetLeft;
+    const right = left + cur.offsetWidth;
+    if (left < strip.scrollLeft + pad) strip.scrollLeft = Math.max(0, left - pad);
+    else if (right > strip.scrollLeft + strip.clientWidth - pad) strip.scrollLeft = right - strip.clientWidth + pad;
+  }, [lastAdded, query]);
 
   const nameIndex = useMemo(() => (cardDb ? new NameIndex(cardDb) : null), [cardDb]);
   const [whole, setWhole] = useState<'idle' | 'camera'>('idle');
@@ -309,7 +326,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
                 {cardDb.sameName(lastAdded.name).length > 1 && (
                   <>
                     <p className="hint same-name-hint">同じカードの別イラストも、タップで1枚追加できます</p>
-                    <div className="same-name-strip">
+                    <div className="same-name-strip" ref={sameNameStripRef}>
                       {cardDb.sameName(lastAdded.name).map((c) => (
                         <button key={c.id} type="button"
                           className={`same-name-item${c.id === lastAdded.id ? ' current' : ''}`}
@@ -331,7 +348,8 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
             <>
               <p className="hint">↑↓で候補を選ぶと←→で刷を選べます。Enterで登録し、検索欄に戻ります</p>
               <CardGroups groups={resultGroups} cardDb={cardDb} owned={owned} onChange={changeFromSearch}
-                highlight={/^[A-Za-z0-9-]{3,10}(\s|$)/.test(query.trim())} selectedId={selCard?.id} />
+                highlight={/^[A-Za-z0-9-]{3,10}(\s|$)/.test(query.trim())}
+                selectedId={selCard?.id} followSelected={kbdActive} />
             </>
           )}
         </section>
