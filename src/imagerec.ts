@@ -2,6 +2,7 @@
  * 撮影したカードの「色の配置の特徴」を、全カードの特徴（事前計算済み）と照らし合わせる。
  */
 import { fingerprint, FP_DIM } from '../shared/fingerprint.mjs';
+import { topIndices } from './embed';
 
 export interface FeatureSet {
   ids: string[];
@@ -69,6 +70,14 @@ export interface ImageMatch {
   sim: number;
 }
 
+// id から位置を引く表は照合のたびに作ると重い（2万件以上）ので、特徴ファイルごとに1回だけ作る
+const posCache = new WeakMap<FeatureSet, Map<string, number>>();
+function positions(fs: FeatureSet) {
+  let m = posCache.get(fs);
+  if (!m) posCache.set(fs, (m = new Map(fs.ids.map((id, i) => [id, i]))));
+  return m;
+}
+
 /** 似ているカードを上位から返す。simOf で任意のカードの似ている度合いも引ける */
 export function matchImage(cardOrCards: HTMLCanvasElement | HTMLCanvasElement[], fs: FeatureSet, limit = 40): { top: ImageMatch[]; simOf: (id: string) => number } {
   const cards = Array.isArray(cardOrCards) ? cardOrCards : [cardOrCards];
@@ -89,8 +98,8 @@ export function matchImage(cardOrCards: HTMLCanvasElement | HTMLCanvasElement[],
       if (sim > best[i]) best[i] = sim;
     }
   }
-  const idx = Array.from({ length: n }, (_, i) => i).sort((a, b) => best[b] - best[a]).slice(0, limit);
-  const pos = new Map(fs.ids.map((id, i) => [id, i]));
+  const idx = topIndices(best, limit);
+  const pos = positions(fs);
   return {
     top: idx.map((i) => ({ id: fs.ids[i], sim: best[i] })),
     simOf: (id) => { const i = pos.get(id); return i === undefined ? -1 : best[i]; },
