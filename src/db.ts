@@ -24,6 +24,41 @@ db.version(2).stores({
 
 const TABLES = ['cards', 'boxes', 'boxItems', 'decks', 'deckItems'] as const;
 
+// 書き込みがあったことを知らせる（Googleドライブ同期の自動アップロード用）。
+// Dexie のミドルウェアで全テーブルの put/add/delete/clear を拾うので、書き込み箇所ごとに手を入れなくてよい
+const changeListeners = new Set<() => void>();
+let suppressNotify = 0;
+db.use({
+  stack: 'dbcore',
+  name: 'changeNotify',
+  create: (down) => ({
+    ...down,
+    table: (name) => {
+      const t = down.table(name);
+      return {
+        ...t,
+        mutate: async (req) => {
+          const res = await t.mutate(req);
+          if (!suppressNotify) queueMicrotask(() => changeListeners.forEach((f) => f()));
+          return res;
+        },
+      };
+    },
+  }),
+});
+
+/** 端末内のデータが書き換わったら呼ばれる。戻り値で登録を解除する */
+export function onLocalChange(f: () => void) {
+  changeListeners.add(f);
+  return () => { changeListeners.delete(f); };
+}
+
+/** 同期でドライブの内容を取り込むときなど、変更通知を出さずに書き込む */
+export async function withoutChangeNotify<T>(f: () => Promise<T>): Promise<T> {
+  suppressNotify++;
+  try { return await f(); } finally { suppressNotify--; }
+}
+
 /** カードを登録する。同じカードがすでにあれば枚数を足し、内容を最新に更新する */
 export async function addCard(card: Omit<Card, 'createdAt' | 'updatedAt' | 'count'>, addCount: number) {
   const now = Date.now();
@@ -37,10 +72,22 @@ export async function addCard(card: Omit<Card, 'createdAt' | 'updatedAt' | 'coun
   });
 }
 
-export async function exportJson(): Promise<string> {
+/** 書き出し用のデータ（exportJson と同じ形のオブジェクト） */
+export async function exportData(): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = { app: 'duema-collection', version: 2, exportedAt: new Date().toISOString() };
-  for (const t of TABLES) out[t] = await db[t].toArray();
-  return JSON.stringify(out, null, 2);
+  await db.transaction('r', TABLES.map((t) => db[t]), async () => {
+    for (const t of TABLES) out[t] = await db[t].toArray();
+  });
+  return out;
+}
+
+/** 中身の比較用に、データ部分だけを決まった順で文字列にする（書き出し日時などは含めない） */
+export function dataFingerprintSource(data: Record<string, unknown>): string {
+  return JSON.stringify(TABLES.map((t) => data[t] ?? []));
+}
+
+export async function exportJson(): Promise<string> {
+  return JSON.stringify(await exportData(), null, 2);
 }
 
 export async function importJson(text: string, mode: 'merge' | 'replace'): Promise<number> {

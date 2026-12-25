@@ -250,3 +250,15 @@ form.panel.row { flex-direction: row; flex-wrap: nowrap; align-items: center; }
 .multi-ills button.on { border-color: var(--accent); color: var(--text); }
 .multi-ills .thumb, .multi-ills .cost { width: 44px; height: auto; aspect-ratio: 650 / 908; }
 .file-btn.disabled { opacity: .5; pointer-events: none; }
+
+/* Googleドライブ同期 */
+.sync-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: calc(100% - 24px); margin: 0 12px 8px; padding: 10px 14px; border: 0; border-radius: 12px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 14px; font-weight: 600; text-align: left; cursor: pointer; }
+.sync-banner.bad { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.sync-banner small { flex-basis: 100%; font-weight: 400; font-size: 12px; }
+.sync-error { font-size: 13px; }
+.sync-overlay { position: fixed; inset: 0; z-index: 20; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.sync-dialog { width: 100%; max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.sync-compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sync-compare > div { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: var(--surface); border: 2px solid transparent; }
+.sync-compare > div.newer { border-color: var(--accent); }
+.sync-tag { align-self: flex-start; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent); border-radius: 6px; padding: 1px 6px; }

@@ -7,6 +7,8 @@ import { Boxes } from './components/Boxes';
 import { Decks } from './components/Decks';
 import { useStorage } from './storage';
 import type { Box } from './types';
+import { initSync } from './sync';
+import { ConflictDialog, SyncBanner } from './components/SyncPanel';
 import { IconBox, IconCamera, IconCollection, IconDeck, IconSettings } from './components/Icons';
 
 type Tab = 'list' | 'add' | 'box' | 'deck' | 'settings';
@@ -60,6 +62,8 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [cardDb, setCardDb] = useState<CardDb | null>(null);
   useEffect(() => { loadCardDb().then(setCardDb).catch(() => {}); }, []);
+  // Googleドライブ同期（接続していなければ何もしない）
+  useEffect(() => { initSync(); }, []);
 
   const [lockedSet, setLockedSetState] = useState(() => {
     try { return localStorage.getItem('lockedSet') ?? ''; } catch { return ''; }
@@ -81,6 +85,7 @@ export default function App() {
         <h1>{TITLES[tab]}</h1>
         {st && tab === 'list' && <span className="head-note">{st.cards.filter((c) => c.count > 0).length}種 / {st.cards.reduce((n, c) => n + Math.max(0, c.count), 0)}枚</span>}
       </header>
+      <SyncBanner />
       <main>
         {tab === 'list' && <CollectionList notify={notify} st={st} onOpenPlace={(k, id) => go(k === 'box' ? 'box' : 'deck', id)} />}
         {tab === 'add' && <AddPanel cardDb={cardDb} lockedSet={lockedSet} setLockedSet={setLockedSet} notify={notify}
@@ -91,6 +96,7 @@ export default function App() {
           onOpenBox={(id) => go('box', id)} />}
         {tab === 'settings' && <Settings notify={notify} cardDb={cardDb} onCardDb={setCardDb} />}
       </main>
+      <ConflictDialog />
       {toast && <div className="toast">{toast}</div>}
       <nav className="tabs">
         {TABS.map(([key, label, Icon]) => (

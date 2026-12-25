@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, exportJson, importJson } from '../db';
 import { importCardList, type CardDb } from '../carddb';
+import { SyncPanel } from './SyncPanel';
 
 export function Settings({ notify, cardDb, onCardDb }: { notify: (m: string) => void; cardDb: CardDb | null; onCardDb: (d: CardDb) => void }) {
   const count = useLiveQuery(() => db.cards.count(), []);
@@ -53,7 +54,7 @@ export function Settings({ notify, cardDb, onCardDb }: { notify: (m: string) => 
     <section className="panel">
       <h2>データ</h2>
       <p>登録しているカード: {count ?? '…'} 種類</p>
-      <p className="hint">データはこの端末だけに保存されています。ときどき書き出してバックアップしてください</p>
+      <p className="hint">データはこの端末に保存されています（Googleドライブ同期を使うと、ほかの端末とも同じになります）。ときどき書き出してバックアップしてください</p>
       <div className="stack">
         <button className="btn primary" onClick={doExport}>JSON に書き出す（バックアップ）</button>
         <label className="btn file-btn">JSON を読み込む（追加・上書き）
@@ -64,6 +65,7 @@ export function Settings({ notify, cardDb, onCardDb }: { notify: (m: string) => 
         </label>
       </div>
     </section>
+    <SyncPanel />
     </>
   );
 }
