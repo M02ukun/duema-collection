@@ -9,16 +9,18 @@ import { cardImageUrl, normName } from '../carddb';
 import { placeLabel, type Storage } from '../storage';
 import { Places } from './Places';
 import { useSetRelease } from '../setRelease';
+import { usePrices } from '../prices';
 import {
-  NO_RARITY, YEAR_ONLY_MONTH, groupEntries, matchesFilters, rarityOptions, releaseOf, releaseYears,
+  NO_RARITY, YEAR_ONLY_MONTH, entryPrice, groupEntries, matchesFilters, priceSummary, rarityOptions, releaseOf, releaseYears,
   sortEntries, summarize, toPrintEntries, typeOptions, type Entry, type ReleaseIndex,
 } from '../../shared/collectionView.mjs';
 
-type SortKey = 'release' | 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power';
+type SortKey = 'release' | 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power' | 'price';
 const SORT_LABELS: Record<SortKey, string> = {
   cost: 'コスト', name: '名前', createdAt: '登録日', count: '枚数', release: '収録順（発売順）', number: 'パック・番号', power: 'パワー',
+  price: '価格（1枚あたり）',
 };
-const SORT_ORDER: SortKey[] = ['cost', 'name', 'power', 'count', 'createdAt', 'release', 'number'];
+const SORT_ORDER: SortKey[] = ['cost', 'name', 'power', 'count', 'createdAt', 'release', 'number', 'price'];
 const GRID_COLS = ['auto', '2', '3', '4', '5', '6'] as const;
 type GridCols = typeof GRID_COLS[number];
 type CivMode = 'any' | 'all' | 'mono' | 'multi';
@@ -78,6 +80,9 @@ function releaseLabel(setCode: string, idx: ReleaseIndex | null | undefined): st
   return m === YEAR_ONLY_MONTH ? `${r.year}年` : `${r.year}年${m}月`;
 }
 
+/** 円表示（例: 1806 → ¥1,806） */
+const yen = (n: number) => `¥${n.toLocaleString('ja-JP')}`;
+
 const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
 export function CollectionList({ notify, st, onOpenPlace }: {
@@ -88,6 +93,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   const cards = useLiveQuery(() => db.cards.toArray(), []);
   const release = useSetRelease();
   const releaseReady = !!release;
+  const prices = usePrices();
   const [q, setQ] = useState('');
   const [prefs, setPrefs] = useState<ListPrefs>(loadPrefs);
   useEffect(() => {
@@ -141,7 +147,9 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   const effYearFrom = releaseReady ? (swapYears ? y2 : y1) : null;
   const effYearTo = releaseReady ? (swapYears ? y1 : y2) : null;
   // 発売時期データが読み込めなければ、収録順はパック・番号順で代わりに並べる
-  const effSort: SortKey = sortKey === 'release' && release === null ? 'number' : sortKey;
+  const effSort: SortKey = sortKey === 'release' && release === null ? 'number'
+    // 価格データが読み込めなければ、価格順はコスト順で代わりに並べる
+    : sortKey === 'price' && prices === null ? 'cost' : sortKey;
 
   const entries = useMemo(() => {
     if (!cards) return [];
@@ -157,14 +165,17 @@ export function CollectionList({ notify, st, onOpenPlace }: {
         : undefined,
     }));
     const es = grouped ? groupEntries(hits, normName, release) : toPrintEntries(hits);
-    return sortEntries(es, effSort, desc, release);
+    return sortEntries(es, effSort, desc, release, prices);
   }, [cards, q, civs, civMode, costMin, costMax, effTypes, effRarities, effSet, effPlace,
-    effYearFrom, effYearTo, grouped, effSort, desc, release, st]);
+    effYearFrom, effYearTo, grouped, effSort, desc, release, prices, st]);
 
   const { kinds: totalKinds, count: totalCount } = summarize(entries);
   const totalPrints = grouped ? entries.reduce((s, e) => s + e.prints.length, 0) : totalKinds;
   const activeFilters = [q, costMin, costMax, effSet, effPlace, effYearFrom != null ? 'y' : '', effYearTo != null ? 'y' : ''].filter(Boolean).length
     + civs.length + effTypes.length + effRarities.length + (civMode !== 'any' ? 1 : 0);
+  // 資産総額は所持カード全体、絞り込み中はそれとは別に絞り込み結果の小計も出す
+  const assetAll = useMemo(() => (prices ? priceSummary(owned, prices) : null), [owned, prices]);
+  const assetHits = prices && activeFilters ? priceSummary(entries, prices) : null;
 
   async function bump(c: Card, d: number) {
     // 0枚になったら所持記録ごと消える（箱からも外れる。デッキのリストには残る）
@@ -202,12 +213,20 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     else setOpenGroup((g) => (g === e.key ? null : e.key));
   };
 
+  /** 価格の表示（1枚あたり × 枚数 = 小計）。未調査は「価格未調査」で 0円と区別する */
+  const priceText = (e: Entry<Card>) => {
+    const { unit, subtotal } = entryPrice(e, prices);
+    if (unit == null || subtotal == null) return '価格 -（未調査）';
+    return e.total > 1 ? `${yen(unit)} × ${e.total}枚 = ${yen(subtotal)}` : yen(unit);
+  };
+
   /** まとめた刷の内訳（刷ごとの画像・パック・発売時期・枚数。タップで編集） */
   const printsPanel = (e: Entry<Card>) => (
     <div className="prints-panel">
       <div className="prints-head">
         <b>{e.rep.name}</b>
         <span>{e.prints.length}種類の刷 / 計{e.total}枚</span>
+        {prices && <span className="price-line">{priceText(e)}</span>}
         <button className="btn small" onClick={() => setOpenGroup(null)}>閉じる</button>
       </div>
       <div className="cand-row">
@@ -324,13 +343,14 @@ export function CollectionList({ notify, st, onOpenPlace }: {
           <span>並び替え</span>
           <select value={sortKey} onChange={(e) => set('sortKey', e.target.value as SortKey)}>
             {SORT_ORDER.map((k) => (
-              <option key={k} value={k} disabled={k === 'release' && release === null}>
-                {SORT_LABELS[k]}{k === 'release' && release === null ? '（データなし）' : ''}
+              <option key={k} value={k} disabled={(k === 'release' && release === null) || (k === 'price' && prices === null)}>
+                {SORT_LABELS[k]}{(k === 'release' && release === null) || (k === 'price' && prices === null) ? '（データなし）' : ''}
               </option>
             ))}
           </select>
           <button className="btn small" onClick={() => set('desc', (d) => !d)}>
-            {effSort === 'release' ? (desc ? '↓ 新しい順' : '↑ 古い順') : desc ? '↓ 降順' : '↑ 昇順'}
+            {effSort === 'release' ? (desc ? '↓ 新しい順' : '↑ 古い順')
+              : effSort === 'price' ? (desc ? '↓ 高い順' : '↑ 安い順') : desc ? '↓ 降順' : '↑ 昇順'}
           </button>
           <span className="view-toggle">
             <button className={view === 'grid' ? 'on' : ''} onClick={() => setView('grid')} aria-label="イラストで表示">▦</button>
@@ -349,6 +369,29 @@ export function CollectionList({ notify, st, onOpenPlace }: {
             {totalKinds}種{grouped && totalPrints !== totalKinds ? `（${totalPrints}刷）` : ''} / {totalCount}枚
           </span>
         </div>
+        {prices && assetAll && (
+          <details className="asset">
+            <summary>
+              <span className="asset-main">
+                資産総額 <b>{yen(assetAll.value)}</b>
+                <small>（価格調査済み {assetAll.pricedCount}枚 / 所持 {assetAll.count}枚・{prices.date || '日付不明'} 調査）</small>
+              </span>
+              {assetHits && (
+                <span className="asset-sub">
+                  絞り込み結果の小計 <b>{yen(assetHits.value)}</b>
+                  <small>（調査済み {assetHits.pricedCount}枚 / {assetHits.count}枚）</small>
+                </span>
+              )}
+              <span className="asset-more">{prices.source || '出品価格'}ベースの目安・実際の売却額とは異なります（詳しく）</span>
+            </summary>
+            <p className="hint">
+              {prices.source || '出典不明'}（{prices.date || '日付不明'} 調査）をもとにした目安です。
+              {prices.note && <><br />{prices.note}</>}
+              <br />価格はカード名ごとで、刷違い・別イラストも同じ価格として計算しています。価格が「-」のカードは未調査で、総額には入っていません。
+            </p>
+          </details>
+        )}
+        {prices === null && <p className="hint">価格データを読み込めなかったため、価格の表示と価格順は使えません。</p>}
       </section>
 
       {cards && cards.length === 0 && (
@@ -364,10 +407,12 @@ export function CollectionList({ notify, st, onOpenPlace }: {
             const url = cardImageUrl(c);
             const multi = e.prints.length > 1;
             const open = multi && openGroup === e.key;
+            const { unit, subtotal } = entryPrice(e, prices);
             const items = [
               <li key={e.key} className={open ? 'open' : ''}>
                 <button className="grid-card" onClick={() => (grouped ? tapEntry(e) : setEditing(c))}
-                  aria-expanded={multi ? open : undefined}>
+                  aria-expanded={multi ? open : undefined}
+                  title={prices ? `${c.name}　${unit == null ? '価格未調査' : `1枚 ${yen(unit)}${e.total > 1 ? ` / 小計 ${yen(subtotal ?? 0)}` : ''}`}` : undefined}>
                   {url ? (
                     <img src={url} alt={c.name} loading="lazy" referrerPolicy="no-referrer"
                       onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.display = 'none'; }} />
@@ -376,6 +421,10 @@ export function CollectionList({ notify, st, onOpenPlace }: {
                     <b>{c.cost ?? '-'}</b><span>{c.name}</span>
                   </span>
                   {multi && <span className="grid-prints">{e.prints.length}刷</span>}
+                  {prices && (
+                    <span className={unit == null ? 'grid-price none' : 'grid-price'}
+                      aria-label={unit == null ? '価格未調査' : `1枚あたり${unit}円`}>{unit == null ? '¥ -' : yen(unit)}</span>
+                  )}
                   <span className="grid-count">×{e.total}</span>
                 </button>
               </li>,
@@ -404,6 +453,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
                     <span className="code">{e.prints.length}種類の刷: {e.prints.map((p) => [p.setCode, p.rarity].filter(Boolean).join(' ') || '番号なし').join('、')}</span>
                   ) : (c.setCode || c.number) && <span className="code">{c.setCode} {c.number}</span>}
                   {places.length > 0 && <span className="code">{places.map(placeLabel).join('　')}</span>}
+                  {prices && <span className={entryPrice(e, prices).unit == null ? 'price-line none' : 'price-line'}>{priceText(e)}</span>}
                 </span>
               </button>
               {multi ? (

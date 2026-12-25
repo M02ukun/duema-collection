@@ -32,7 +32,7 @@ export interface ViewFilters {
 
 export interface Entry<C extends ViewCard> { key: string; rep: C; prints: C[]; total: number }
 
-export type ViewSortKey = 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power' | 'release';
+export type ViewSortKey = 'cost' | 'name' | 'createdAt' | 'count' | 'number' | 'power' | 'release' | 'price';
 
 export declare const YEAR_ONLY_MONTH: number;
 export declare const RARITY_ORDER: string[];
@@ -71,4 +71,25 @@ export declare function sortEntries<C extends ViewCard>(
   sortKey: ViewSortKey,
   desc: boolean,
   index: ReleaseIndex | null | undefined,
+  priceIndex?: PriceIndex | null,
 ): Entry<C>[];
+
+export interface PriceIndex {
+  /** 調査日（最新スナップショットの date） */
+  date: string;
+  source: string;
+  note: string;
+  /** normName(カード名) → 1枚あたり価格（円） */
+  byName: Map<string, number>;
+  normName: (s: string) => string;
+}
+export declare function buildPriceIndex(json: unknown, normName: (s: string) => string): PriceIndex | null;
+export declare function priceOf(name: string, pi: PriceIndex | null | undefined): number | null;
+export declare function entryPrice(
+  e: Entry<ViewCard>,
+  pi: PriceIndex | null | undefined,
+): { unit: number | null; subtotal: number | null };
+export declare function priceSummary(
+  items: readonly (ViewCard | Entry<ViewCard>)[],
+  pi: PriceIndex | null | undefined,
+): { value: number; pricedCount: number; count: number };

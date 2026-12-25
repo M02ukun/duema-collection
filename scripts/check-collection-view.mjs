@@ -1,12 +1,12 @@
 // 所持カード一覧の並べ替え・絞り込み・まとめ表示（shared/collectionView.mjs）と、
-// 発売年月の表（public/data/setRelease.json）の確認。
+// 発売年月の表（public/data/setRelease.json）・価格の表（public/data/prices.json）の確認。
 // 実行: node scripts/check-collection-view.mjs
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
-  NO_RARITY, buildReleaseIndex, cardTypesOf, compareRelease, groupEntries, matchesFilters, numberSortKey,
-  rarityKey, rarityOptions, releaseOf, releaseRank, releaseSetKey, releaseYears, sortEntries, summarize,
-  toPrintEntries, typeOptions,
+  NO_RARITY, buildPriceIndex, buildReleaseIndex, cardTypesOf, compareRelease, entryPrice, groupEntries, matchesFilters,
+  numberSortKey, priceOf, priceSummary, rarityKey, rarityOptions, releaseOf, releaseRank, releaseSetKey, releaseYears,
+  sortEntries, summarize, toPrintEntries, typeOptions,
 } from '../shared/collectionView.mjs';
 import { normName } from '../shared/nameSearch.mjs';
 
@@ -149,6 +149,67 @@ check('発売時期の分かる刷が無いまとめは収録順で末尾',
 check('絞り込んだ刷だけでまとめる（DM1 だけ → 1刷・1枚）',
   summarize(groupEntries([bolA, bolB, bolC].filter((c) => matchesFilters(c, { setCode: 'DM1' }, { index: idx })), normName, idx)),
   { kinds: 1, count: 1 });
+
+// ---- 価格（prices.json） ----
+const pricesJson = readJson('../public/data/prices.json');
+const latest = pricesJson.snapshots.at(-1);
+const priceNames = Object.keys(latest.prices);
+const pi = buildPriceIndex(pricesJson, normName);
+check('価格表は最新スナップショットを使う（日付・出典）', [pi?.date, pi?.source], [latest.date, latest.source]);
+check(`価格表の全件（${priceNames.length}件）が索引に入る（normName でぶつからない）`, pi?.byName.size, priceNames.length);
+check('価格はすべて 0 以上の数値', priceNames.filter((n) => !(typeof latest.prices[n].price === 'number' && latest.prices[n].price >= 0)), []);
+const masterByNorm = new Set(master.cards.map((c) => normName(c.name)));
+const unmatched = priceNames.filter((n) => !masterByNorm.has(normName(n)));
+check(`価格表の名前が cards.json の名前に normName で引ける（${priceNames.length - unmatched.length}/${priceNames.length}）`, unmatched, []);
+check('cards.json の正式名でそのまま価格が引ける',
+  priceNames.filter((n) => priceOf(master.cards.find((c) => normName(c.name) === normName(n))?.name ?? '', pi) == null).length, 0);
+const ppName = priceNames.find((n) => n.includes('PP-')) ?? priceNames[0];
+check('表記ゆれ（全角・空白）でも引ける', priceOf(` ${ppName.normalize('NFKC').replace('PP', 'ＰＰ')} `, pi), latest.prices[ppName].price);
+
+// 小さな表で計算の確認
+const fake = {
+  snapshots: [
+    { date: '2026-01-01', source: '旧', prices: { 'ボルシャック・ドラゴン': { price: 50 } } },
+    {
+      date: '2026-12-26', source: 'テスト', note: 'メモ',
+      prices: {
+        'ボルシャック・ドラゴン': { price: 300 }, 'アクア・ハルカス': { price: 20 }, 'ゼロ円カード': { price: 0 },
+        '壊れた値': { price: 'abc' }, 'マイナス': { price: -5 }, '龍覇＝エンジェル': { price: 1000 },
+      },
+    },
+  ],
+};
+const fpi = buildPriceIndex(fake, normName);
+check('壊れた値・負の値は読み飛ばす', fpi?.byName.size, 4);
+check('最新スナップショットの価格を使う', priceOf('ボルシャック・ドラゴン', fpi), 300);
+check('＝/= ・中黒・空白の表記ゆれを吸収', [priceOf('龍覇=エンジェル', fpi), priceOf('ボルシャック ドラゴン', fpi), priceOf('ﾎﾞﾙｼｬｯｸﾄﾞﾗｺﾞﾝ', fpi)], [1000, 300, 300]);
+check('0円は 0（未調査の null と区別）', [priceOf('ゼロ円カード', fpi), priceOf('未調査カード', fpi)], [0, null]);
+check('表がなければ null', priceOf('ボルシャック・ドラゴン', null), null);
+check('形式違いの表は使えない', [buildPriceIndex({}, normName), buildPriceIndex({ snapshots: [] }, normName), buildPriceIndex(null, normName)], [null, null, null]);
+
+const pBol1 = card({ id: 'pb1', setCode: 'DM1', number: '5/110', name: 'ボルシャック・ドラゴン', count: 1 });
+const pBol2 = card({ id: 'pb2', setCode: 'DM25EX4', number: '9/100', name: 'ボルシャック ドラゴン', count: 3 });
+const pAqua = card({ id: 'pa', name: 'アクア・ハルカス', count: 5 });
+const pZero = card({ id: 'pz', name: 'ゼロ円カード', count: 2 });
+const pNone = card({ id: 'pn', name: '未調査カード', count: 4 });
+const pNone2 = card({ id: 'pn2', name: '未調査カード2', count: 1 });
+const pCards = [pNone, pAqua, pBol1, pZero, pNone2, pBol2];
+check('刷違いは同じ価格（名前単位）', [entryPrice(toPrintEntries([pBol1])[0], fpi), entryPrice(toPrintEntries([pBol2])[0], fpi)],
+  [{ unit: 300, subtotal: 300 }, { unit: 300, subtotal: 900 }]);
+check('未調査の小計は null', entryPrice(toPrintEntries([pNone])[0], fpi), { unit: null, subtotal: null });
+check('資産総額: 調査済みだけ合計、0円は調査済みに数える', priceSummary(pCards, fpi), { value: 300 + 900 + 100, pricedCount: 1 + 3 + 5 + 2, count: 16 });
+const pGroups = groupEntries(pCards, normName, idx);
+check('まとめ表示でも総額は同じ', priceSummary(pGroups, fpi), priceSummary(pCards, fpi));
+check('まとめ表示の小計は合計枚数分', entryPrice(pGroups.find((g) => g.prints.length === 2), fpi), { unit: 300, subtotal: 1200 });
+check('表がなければ総額0・調査済み0枚', priceSummary(pCards, null), { value: 0, pricedCount: 0, count: 16 });
+const ids = (es) => es.map((e) => e.prints.map((p) => p.id).join('+'));
+check('価格順・昇順（安い順）: 同額は小計順、未調査は末尾（名前順）',
+  ids(sortEntries(toPrintEntries(pCards), 'price', false, idx, fpi)), ['pz', 'pa', 'pb1', 'pb2', 'pn', 'pn2']);
+check('価格順・降順（高い順）: 未調査は降順でも末尾',
+  ids(sortEntries(toPrintEntries(pCards), 'price', true, idx, fpi)), ['pb2', 'pb1', 'pa', 'pz', 'pn', 'pn2']);
+check('まとめ表示の価格順は1枚あたりの価格で並ぶ（枚数の多いアクア・ハルカスより高いボルシャックが先）',
+  ids(sortEntries(pGroups, 'price', true, idx, fpi)), ['pb1+pb2', 'pa', 'pz', 'pn', 'pn2']);
+check('価格表がなくても価格順で壊れない（全件残る）', sortEntries(toPrintEntries(pCards), 'price', true, idx, null).length, pCards.length);
 
 console.log(fail ? `\n${fail}件 失敗` : '\nすべて OK');
 process.exit(fail ? 1 : 0);

@@ -248,22 +248,25 @@ function firstBy(prints, cmp) {
 }
 
 /**
- * 一覧の並べ替え。sortKey: cost | name | createdAt | count | number | power | release
+ * 一覧の並べ替え。sortKey: cost | name | createdAt | count | number | power | release | price
+ * price は priceIndex（buildPriceIndex の結果）を使う。未調査は dir に関係なく末尾。
  * まとめ表示での値:
  * - count: 合計枚数
  * - createdAt: 一番最近登録した刷の日時
  * - number: パック・番号順で一番前の刷
  * - release: 一番古い刷（初収録）。発売時期の分かる刷が1つも無いグループは末尾
  * - cost / power / name: 代表の刷（同名なので基本的に同じ）
+ * - price: 1枚あたりの価格（同額なら小計＝合計枚数分の額）
  * 同じ値どうしは名前順 → キー順で安定させる。
  */
-export function sortEntries(entries, sortKey, desc, index) {
+export function sortEntries(entries, sortKey, desc, index, priceIndex = null) {
   const dir = desc ? -1 : 1;
   const prep = entries.map((e) => ({
     e,
     created: Math.max(...e.prints.map((p) => p.createdAt ?? 0)),
     firstPack: e.prints.length > 1 ? firstBy(e.prints, comparePackNumber) : e.rep,
     firstRel: e.prints.length > 1 ? firstBy(e.prints, (a, b) => compareRelease(a, b, index, 1)) : e.rep,
+    price: sortKey === 'price' ? entryPrice(e, priceIndex) : null,
   }));
   prep.sort((x, y) => {
     const a = x.e, b = y.e;
@@ -276,8 +279,76 @@ export function sortEntries(entries, sortKey, desc, index) {
       case 'name': r = collator.compare(a.rep.name, b.rep.name) * dir; break;
       case 'number': r = comparePackNumber(x.firstPack, y.firstPack) * dir; break;
       case 'release': r = compareRelease(x.firstRel, y.firstRel, index, dir); break;
+      case 'price': {
+        const pa = x.price.unit, pb = y.price.unit;
+        if (pa == null || pb == null) { r = pa == null ? (pb == null ? 0 : 1) : -1; break; }
+        r = ((pa - pb) || (x.price.subtotal - y.price.subtotal)) * dir;
+        break;
+      }
     }
     return r || collator.compare(a.rep.name, b.rep.name) || collator.compare(a.key, b.key);
   });
   return prep.map((p) => p.e);
+}
+
+// ---- 価格（public/data/prices.json） ----
+//
+// 決めごと:
+// - 価格は名前単位（normName で表記ゆれを吸収）。刷違い・別イラストも同じ価格として扱う。
+// - 使うのは snapshots の最後（最新）。古いスナップショットは将来の前回比表示用に残してある。
+// - 価格が分からない（未調査・壊れた値）は null。0円とは区別する。
+// - 価格順は 1枚あたりの価格で並べる（まとめ表示でも同じ。同額なら小計で、さらに名前順）。
+//   未調査は昇順でも降順でも常に末尾（収録順の「不明」と同じ扱い）。
+
+/**
+ * prices.json の中身から、名前 → 1枚あたり価格 の表を作る。形式が違えば null
+ * @param {unknown} json
+ * @param {(s: string) => string} normName
+ */
+export function buildPriceIndex(json, normName) {
+  const snaps = json && typeof json === 'object' ? /** @type {any} */ (json).snapshots : null;
+  if (!Array.isArray(snaps) || !snaps.length) return null;
+  const snap = snaps.at(-1);
+  if (!snap || typeof snap !== 'object' || !snap.prices || typeof snap.prices !== 'object') return null;
+  const byName = new Map();
+  for (const [name, v] of Object.entries(snap.prices)) {
+    const price = v && typeof v === 'object' ? v.price : v;
+    const k = normName(name);
+    if (!k || typeof price !== 'number' || !Number.isFinite(price) || price < 0) continue;
+    byName.set(k, Math.round(price));
+  }
+  return {
+    date: typeof snap.date === 'string' ? snap.date : '',
+    source: typeof snap.source === 'string' ? snap.source : '',
+    note: typeof snap.note === 'string' ? snap.note : '',
+    byName,
+    normName,
+  };
+}
+
+/** カード名から1枚あたりの価格を引く。未調査・表なしは null */
+export function priceOf(name, pi) {
+  if (!pi) return null;
+  return pi.byName.get(pi.normName(String(name ?? ''))) ?? null;
+}
+
+/** 一覧1件の価格: { unit: 1枚あたり, subtotal: 1枚あたり×枚数 }。未調査はどちらも null */
+export function entryPrice(e, pi) {
+  const unit = priceOf(e.rep.name, pi);
+  return { unit, subtotal: unit == null ? null : unit * e.total };
+}
+
+/**
+ * 資産の集計。cards は刷ごとのカード（まとめた Entry でも可: total を枚数として使う）。
+ * value: 調査済み分の合計額、pricedCount: 調査済みの枚数、count: 全枚数
+ */
+export function priceSummary(items, pi) {
+  let value = 0, pricedCount = 0, count = 0;
+  for (const it of items) {
+    const n = 'prints' in it ? it.total : countOf(it);
+    const unit = priceOf('prints' in it ? it.rep.name : it.name, pi);
+    count += n;
+    if (unit != null) { value += unit * n; pricedCount += n; }
+  }
+  return { value, pricedCount, count };
 }
