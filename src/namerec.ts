@@ -182,6 +182,33 @@ export interface NameRecResult {
 }
 
 /**
+ * カード名の帯だけを最大2回読む（まとめ撮りで判別に迷ったときの補助用）。
+ * recognizeCardByName の最初の読み取りと同じ白い文字の取り出し方で、
+ * 1回目で一致度 0.8 以上が得られれば2回目は読まない。
+ * 金文字・赤文字の名前や反射の強いカードでは読めないことが多いので、結果は補助にだけ使う
+ */
+export async function recognizeNameBand(card: HTMLCanvasElement, index: NameIndex): Promise<NameCandidate[]> {
+  const worker = await getJpnWorker();
+  const c = cropCard(card, { x: 0, y: 0, w: 1, h: 1 });
+  const best = new Map<string, NameCandidate & { name: string }>();
+  async function read(canvas: HTMLCanvasElement) {
+    const { data } = await worker.recognize(canvas);
+    for (const raw of data.text.split('\n')) {
+      const line = raw.replace(/\s+/g, ' ').trim();
+      if (normName(line).length < 2) continue;
+      for (const m of index.match(line)) {
+        const prev = best.get(m.name);
+        if (!prev || prev.score < m.score) best.set(m.name, { name: m.name, score: m.score, cards: m.cards });
+      }
+    }
+  }
+  await read(whiteBand(c, 0.17, 0.95, 0.035, 0.105, 185));
+  const top = () => [...best.values()].sort((a, b) => b.score - a.score);
+  if ((top()[0]?.score ?? 0) < 0.8) await read(whiteBand(c, 0.17, 0.95, 0.03, 0.11, 150));
+  return top().slice(0, 8).map(({ score, cards }) => ({ score, cards }));
+}
+
+/**
  * カード画像から候補を探す。まず上部（カード名の帯）を読み、
  * 決め手がなければツインパクトの下側の名前のあたりとカード全体も読む。
  */

@@ -3,10 +3,12 @@
 //   node scripts/check-illust-identify.mjs 写真 [正解の名前...] [--repeat N] [--ocr-bench]
 //
 // - 写真からカードを見つけ（shared/cardRegions.mjs。アプリと同じく長辺 640px に縮小）、まっすぐに切り出して
-//   （幅 1300px。アプリと同じ）、画像認識AI（DINOv2-small、onnxruntime-node）で全カードと照合する。
-//   AIの入力はアプリと同じく「そのまま＋四辺 3% 内側」の2つで、カードごとに似ているほうを使う。
-//   写真の中で横向きのカードは、アプリと同じく 90 度ずらした2通りで照合し、1位の似ている度合いが高い向きを使う
-// - 確かさ（sure / check / notCard）は shared/illustJudge.mjs の illustVerdict で決める（アプリと同じ関数）。
+//   （幅 1300px。アプリと同じ）、画像認識AI（DINOv2-small、onnxruntime-node）と色の配置の両方で全カードと照合し、
+//   shared/illustJudge.mjs の combineIllustScores で点数を付ける（アプリの identifyByIllust と同じ）。
+//   AIの入力は「そのまま＋四辺 3% 内側」の2つ。色の配置で決まらずAIとも一致しないときだけ、
+//   グレースケール化したAIの照合とカード名の帯の読み取り（最大2回）を足す。
+//   写真の中で横向きのカードは 90 度ずらした2通りで照合し、色の配置の似ている度合いが高い向きを正立とする
+// - 確かさ（sure / check / notCard）はアプリの identifyByIllust / judge と同じ条件で決める。
 //   参考として、枠の色（文明）の読み取り（src/costciv.ts の readCiv。canvas の代わりに画素の配列を渡す）が
 //   1位のカードと合うかも表示する（アプリのイラストだけの判別では使わない。illustVerdict の説明）
 // - 正解の名前を左から順に渡すと、1位の名前が合っているかを確かめる（ツインパクトは「 / 」の前の上側の名前だけでもよい）。
@@ -26,7 +28,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dedupeQuads, findCardRegionsCore } from '../shared/cardRegions.mjs';
 import { EMBED_SIZE, MODEL_FILE, pickVector, toInput } from '../shared/embed.mjs';
-import { illustVerdict, summarizeTop } from '../shared/illustJudge.mjs';
+import { combineIllustScores, illustVerdict, summarizeTop } from '../shared/illustJudge.mjs';
+import { fingerprint, FP_DIM } from '../shared/fingerprint.mjs';
 import { costCivScore, readCiv } from '../src/costciv.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -51,6 +54,10 @@ if (meta.model !== MODEL_FILE) throw new Error(`embed.json のモデルが違い
 const vecs = new Int8Array(readFileSync(join(root, 'public/data/embed.bin')).buffer.slice(0));
 const { dim, ids } = meta;
 const session = await ort.InferenceSession.create(join(root, 'public/models', MODEL_FILE));
+const fmeta = JSON.parse(readFileSync(join(root, 'public/data/features.json'), 'utf8'));
+const fvecs = new Int8Array(readFileSync(join(root, 'public/data/features.bin')).buffer.slice(0));
+const fnorms = fmeta.ids.map((_, i) => { let s = 0; for (let k = 0; k < FP_DIM; k++) s += fvecs[i * FP_DIM + k] ** 2; return Math.sqrt(s) || 1; });
+const fpos = new Map(fmeta.ids.map((id, i) => [id, i]));
 
 async function embed(rgba, w, h) {
   const { data } = await sharp(rgba, { raw: { width: w, height: h, channels: 4 } })
@@ -59,7 +66,7 @@ async function embed(rgba, w, h) {
   return pickVector(await session.run({ [session.inputNames[0]]: input }));
 }
 
-/** src/embed.ts の matchEmbed と同じ（入力ごとの似ている度合いの大きいほうを取り、上位 24 件） */
+/** src/embed.ts の matchEmbed と同じ（入力ごとの似ている度合いの大きいほうを取り、上位 24 件と全件の似ている度合い） */
 function search(qs, limit = 24) {
   const best = new Float32Array(ids.length).fill(-1);
   for (const q of qs) for (let i = 0; i < ids.length; i++) {
@@ -78,7 +85,110 @@ function search(qs, limit = 24) {
     order.splice(j, 0, i);
     if (order.length > limit) order.pop();
   }
-  return order.map((i) => ({ id: ids[i], sim: best[i] }));
+  return { top: order.map((i) => ({ id: ids[i], sim: best[i] })), best };
+}
+
+const epos = new Map(ids.map((id, i) => [id, i]));
+const simOfBest = (best, id) => { const i = epos.get(id); return i == null ? 0 : best[i]; };
+
+/** src/imagerec.ts の matchImage(fast) と同じ（6通りのずらしで色の配置を照合し、上位24件と全件の似ている度合い） */
+function fingerSearch(card) {
+  const specs = [[1, 0, 0], [0.93, 0, 0], [1, -0.03, 0], [1, 0.03, 0], [1, 0, -0.03], [1, 0, 0.03]];
+  const best = new Float32Array(fmeta.ids.length).fill(-1);
+  for (const [sc, dx, dy] of specs) {
+    const w = Math.round(card.width * sc), h = Math.round(card.height * sc);
+    const x0 = Math.max(0, Math.min(card.width - w, Math.round((card.width - w) / 2 + dx * card.width)));
+    const y0 = Math.max(0, Math.min(card.height - h, Math.round((card.height - h) / 2 + dy * card.height)));
+    const sub = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) sub.set(card.data.subarray(((y0 + y) * card.width + x0) * 4, ((y0 + y) * card.width + x0 + w) * 4), y * w * 4);
+    const q = fingerprint(sub, w, h);
+    let qn = 0; for (const v of q) qn += v * v; qn = Math.sqrt(qn) || 1;
+    for (let i = 0; i < fmeta.ids.length; i++) {
+      let dot = 0;
+      for (let k = 0; k < FP_DIM; k++) dot += q[k] * fvecs[i * FP_DIM + k];
+      const sim = dot / (qn * fnorms[i]);
+      if (sim > best[i]) best[i] = sim;
+    }
+  }
+  const order = [...best.keys()].sort((a, b) => best[b] - best[a]).slice(0, 24);
+  return { top: order.map((i) => ({ id: fmeta.ids[i], sim: best[i] })), best };
+}
+const fpSimOf = (best, id) => { const i = fpos.get(id); return i == null ? 0 : best[i]; };
+
+// ---- 名前の帯の読み取り（src/namerec.ts の recognizeNameBand と同じ計算。
+// Node では src/namerec.ts を直接読めないため、名前の照合だけここに写す） ----
+const normName = (s) => s.normalize('NFKC').replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+  .replace(/[\s・=＝\-ー〜~「」『』“”"'!！?？.,、。/]/g, '').toLowerCase();
+const bigrams = (s) => { const o = new Set(); for (let i = 0; i < s.length - 1; i++) o.add(s.slice(i, i + 2)); if (s.length === 1) o.add(s); return o; };
+const nameEntries = (() => {
+  const byNorm = new Map();
+  for (const c of cards) for (const part of new Set([c.name, ...c.name.split(/\s+\/\s+/)])) {
+    const n = normName(part);
+    if (n.length < 2) continue;
+    if (!byNorm.has(n)) byNorm.set(n, { name: n, grams: bigrams(n), cards: [] });
+    const e = byNorm.get(n);
+    if (!e.cards.includes(c)) e.cards.push(c);
+  }
+  return [...byNorm.values()];
+})();
+function matchName(text) {
+  const q = normName(text);
+  if (q.length < 2) return [];
+  const qg = bigrams(q), qc = new Set(q);
+  const out = [];
+  for (const e of nameEntries) {
+    let common = 0;
+    for (const b of e.grams) if (qg.has(b)) common++;
+    if (!common) continue;
+    const chars = new Set(e.name);
+    let hit = 0;
+    for (const ch of chars) if (qc.has(ch)) hit++;
+    const score = 0.45 * (common / e.grams.size) + 0.35 * (hit / chars.size) * Math.min(1, chars.size / 5) + 0.2 * (common / qg.size);
+    if (score >= 0.3) out.push({ score, name: e.name, cards: e.cards });
+  }
+  return out.sort((a, b) => b.score - a.score || a.name.length - b.name.length).slice(0, 10);
+}
+let jpnWorker = null, ocrCalls = 0;
+async function whiteBandPng(card, thr) {
+  const sx = Math.round(card.width * 0.17), sw = Math.round(card.width * 0.78);
+  const sy = Math.round(card.height * (thr === 150 ? 0.03 : 0.035)), sh = Math.round(card.height * (thr === 150 ? 0.08 : 0.07));
+  const scale = 90 / sh, pad = 20;
+  const w = Math.round(sw * scale) + pad * 2, h = Math.round(sh * scale) + pad * 2;
+  const { data } = await sharp(Buffer.from(card.data.buffer), { raw: { width: card.width, height: card.height, channels: 4 } })
+    .extract({ left: sx, top: sy, width: sw, height: sh }).resize(w - pad * 2, h - pad * 2, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+  const out = Buffer.alloc(w * h * 4, 255);
+  for (let y = 0; y < h - pad * 2; y++) for (let x = 0; x < w - pad * 2; x++) {
+    const i = (y * (w - pad * 2) + x) * 4;
+    const mn = Math.min(data[i], data[i + 1], data[i + 2]), mx = Math.max(data[i], data[i + 1], data[i + 2]);
+    const j = ((y + pad) * w + x + pad) * 4;
+    out[j] = out[j + 1] = out[j + 2] = (mn > thr && mx - mn < 0.25 * mx) ? 0 : 255;
+    out[j + 3] = 255;
+  }
+  return sharp(out, { raw: { width: w, height: h, channels: 4 } }).png().toBuffer();
+}
+async function ocrNameBand(card) {
+  if (!jpnWorker) {
+    const { createWorker, PSM } = await import('tesseract.js');
+    jpnWorker = await createWorker('jpn', 1, { langPath: join(root, 'node_modules/@tesseract.js-data/jpn/4.0.0_best_int'), gzip: true, cacheMethod: 'none' });
+    await jpnWorker.setParameters({ tessedit_pageseg_mode: PSM.SPARSE_TEXT, preserve_interword_spaces: '1' });
+  }
+  const best = new Map();
+  const read = async (thr) => {
+    ocrCalls++;
+    const { data } = await jpnWorker.recognize(await whiteBandPng(card, thr));
+    for (const raw of data.text.split('\n')) {
+      const line = raw.replace(/\s+/g, ' ').trim();
+      if (normName(line).length < 2) continue;
+      for (const m of matchName(line)) {
+        const prev = best.get(m.name);
+        if (!prev || prev.score < m.score) best.set(m.name, m);
+      }
+    }
+  };
+  await read(185);
+  const top = () => [...best.values()].sort((a, b) => b.score - a.score);
+  if ((top()[0]?.score ?? 0) < 0.8) await read(150);
+  return top().slice(0, 8).map(({ score, cards: cs }) => ({ score, cards: cs }));
 }
 
 // ---- 射影変換でまっすぐに切り出す（src/cardDetect.ts の warpCard と同じ計算） ----
@@ -164,54 +274,108 @@ let failed = false;
 const tAll = { warp: [], civ: [], ai: [], search: [], total: [] };
 let aiRuns = 0;
 const warped = [];
+
+/** src/identify.ts の identifyByIllust と同じ処理（1つの向きについて） */
+async function identifyView(v, finish = true, pre = null) {
+  const t0 = performance.now();
+  if (pre) { var { em, sm, fm, f, fingerTop, confident } = pre; }
+  const qs = [];
+  if (!pre) {
+    for (const x of [v, await inset(v, AI_INSET)]) { qs.push(await embed(x.data, x.width, x.height)); aiRuns++; }
+    em = search(qs);
+    sm = summarizeTop(em.top, (id) => byId.get(id)?.name);
+    fm = fingerSearch(v);
+    f = summarizeTop(fm.top, (id) => byId.get(id)?.name);
+    fingerTop = fm.top[0]?.sim ?? 0;
+    confident = fingerTop >= 0.72 && f.margin >= 0.12 && f.aiName != null && f.aiName === sm.aiName;
+  }
+  let gray = null, nameCands = [];
+  if (!confident && finish && !pre?.preGray) {
+    const { data, info: gi } = await sharp(Buffer.from(v.data.buffer), { raw: { width: v.width, height: v.height, channels: 4 } })
+      .resize(448, Math.round(448 * v.height / v.width), { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true });
+    const rgba = new Uint8ClampedArray(gi.width * gi.height * 4);
+    for (let i = 0; i < gi.width * gi.height; i++) { rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = data[i * gi.channels]; rgba[i * 4 + 3] = 255; }
+    gray = search([await embed(rgba, gi.width, gi.height)]); aiRuns++;
+    nameCands = await ocrNameBand(v);
+  }
+  if (pre?.preGray) gray = pre.preGray;
+  if (!confident && finish && pre?.preGray) nameCands = await ocrNameBand(v);
+  const aiSimOf = (id) => Math.max(simOfBest(em.best, id), gray ? simOfBest(gray.best, id) : 0);
+  const nameScoreOf = (name) => Math.max(0, ...nameCands
+    .filter((c) => c.cards.some((x) => x.name === name || x.name.split(' / ')[0] === name.split(' / ')[0]))
+    .map((c) => c.score));
+  const idSet = new Set([...em.top, ...fm.top, ...(gray?.top ?? [])].map((t) => t.id));
+  for (const c of nameCands.slice(0, 3)) {
+    for (const x of [...c.cards].sort((a, b) => fpSimOf(fm.best, b.id) - fpSimOf(fm.best, a.id)).slice(0, 4)) idSet.add(x.id);
+  }
+  const combined = combineIllustScores([...idSet]
+    .map((id) => byId.get(id)).filter(Boolean)
+    .map((c) => ({ id: c.id, name: c.name, aiSim: aiSimOf(c.id), fpSim: fpSimOf(fm.best, c.id), nameScore: nameScoreOf(c.name) })), fingerTop);
+  const pick = byId.get(combined[0]?.id);
+  const pickName = pick?.name ?? null;
+  const nameScore = pickName ? nameScoreOf(pickName) : null;
+  const sure = !!pickName && (
+    (illustVerdict({ aiName: sm.aiName, topSim: sm.topSim, margin: sm.margin }) === 'sure' && pickName === sm.aiName)
+    || (fingerTop >= 0.75 && f.margin >= 0.15 && pickName === f.aiName)
+    || ((nameScore ?? 0) >= 0.85 && pickName === nameCands[0]?.cards[0]?.name));
+  const verdict = sure ? 'sure'
+    : (sm.aiName != null && sm.topSim < 0.5 && fingerTop < 0.6 && (nameScore ?? 0) < 0.6) ? 'notCard' : 'check';
+  return {
+    pick, pickName, sm, f, fingerTop, confident, nameScore, verdict, em, fm,
+    orientScore: fingerTop > 0 ? fingerTop : sm.topSim, ms: performance.now() - t0,
+  };
+}
+
 for (const [i, r] of regions.entries()) {
   const t0 = performance.now();
-  // 写真の中で横向きのカードは、正立の向きが2通りあるので両方切り出す（src/multiDetect.ts の portraitOrders と同じ）
   const views = portraitOrders(r.quad).map((q) => warp(full, info.width, info.height, q, WARP_W));
   const t1 = performance.now();
-  // ---- ここから identifyByIllust と同じ処理（枠の色は参考の表示用で、アプリでは読まない） ----
-  const aiTimes = [];
-  let qss;
+  let results = [], res = null, vi = 0;
   for (let k = 0; k < repeat; k++) {
-    const ta = performance.now();
-    qss = [];
-    for (const v of views) {
-      const qs = [];
-      for (const x of [v, await inset(v, AI_INSET)]) { qs.push(await embed(x.data, x.width, x.height)); aiRuns++; }
-      qss.push(qs);
+    // 向きは色の配置の似ている度合いで決め、追加の計算は決まった向きにだけ行う（identifyByIllustViews と同じ）
+    results = [];
+    for (const v of views) results.push(await identifyView(v, false));
+    vi = results.reduce((b, x, j) => (x.orientScore > results[b].orientScore ? j : b), 0);
+    if (views.length > 1 && Math.max(...results.map((x) => x.orientScore)) < 0.68) {
+      // どちらの向きも色の配置が弱いときはグレースケールAIで向きを決める（identifyByIllustViews と同じ）
+      const gTops = [];
+      for (const v of views) {
+        const { data, info: gi } = await sharp(Buffer.from(v.data.buffer), { raw: { width: v.width, height: v.height, channels: 4 } })
+          .resize(448, Math.round(448 * v.height / v.width), { fit: 'fill' }).greyscale().raw().toBuffer({ resolveWithObject: true });
+        const rgba = new Uint8ClampedArray(gi.width * gi.height * 4);
+        for (let i = 0; i < gi.width * gi.height; i++) { rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = data[i * gi.channels]; rgba[i * 4 + 3] = 255; }
+        const g = search([await embed(rgba, gi.width, gi.height)]); aiRuns++;
+        gTops.push(g.top[0]?.sim ?? 0);
+        results[gTops.length - 1].preGray = g;
+      }
+      if (Math.max(...gTops) > 0) vi = gTops.reduce((b, x, j) => (x > gTops[b] ? j : b), 0);
     }
-    aiTimes.push(performance.now() - ta);
+    res = await identifyView(views[vi], true, results[vi]);
+    res.ms += results.reduce((a, x) => a + x.ms, 0);
   }
-  const t3 = performance.now();
-  // 向きが2通りあるときは、1位の似ている度合いが高いほうを正立とみなす（MultiPanel と同じ）
-  const tops = qss.map((qs) => search(qs));
-  const vi = tops.reduce((b, t, j) => (t[0].sim > tops[b][0].sim ? j : b), 0);
-  const top = tops[vi], card = views[vi];
-  const t4 = performance.now();
+  const card = views[vi];
   warped.push(card);
   const t2 = performance.now();
   const civ = readCiv(fakeCanvas(card));
   tAll.civ.push(performance.now() - t2);
-  const sm = summarizeTop(top, (id) => byId.get(id)?.name);
-  const civOnly = { cost: null, ...civ };
-  const aiTop = byId.get(sm.aiId);
-  const civOk = !aiTop || costCivScore(civOnly, aiTop) >= 0;
-  const verdict = illustVerdict({ aiName: sm.aiName, topSim: sm.topSim, margin: sm.margin });
-  tAll.warp.push(t1 - t0); tAll.ai.push(median(aiTimes)); tAll.search.push(t4 - t3);
-  tAll.total.push((t1 - t0) + median(aiTimes) + (t4 - t3));
+  const civOk = !res.pick || costCivScore({ cost: null, ...civ }, res.pick) >= 0;
+  tAll.warp.push(t1 - t0); tAll.ai.push(res.ms); tAll.search.push(0);
+  tAll.total.push((t1 - t0) + res.ms);
   const truth = truths[i];
-  const ok = truth == null ? null : sm.aiName === truth || sm.aiName?.split(' / ')[0] === truth;
+  const ok = truth == null ? null : res.pickName === truth || res.pickName?.split(' / ')[0] === truth;
   if (ok === false) failed = true;
-  const prints = cards.filter((c) => c.name === sm.aiName).length;
-  console.log(`${ok == null ? '    ' : ok ? 'OK  ' : 'FAIL'} ${i + 1}: ${sm.aiName}（${aiTop?.set} ${aiTop?.no}・同名${prints}刷）`
-    + ` sim=${sm.topSim.toFixed(3)} 差=${sm.margin.toFixed(3)}（次点 ${sm.otherName}）`
-    + (views.length > 1 ? ` 横向き→${vi ? 'カードの上が写真の右' : 'カードの上が写真の左'}（1位 ${tops.map((t) => t[0].sim.toFixed(3)).join('/')}）` : '')
-    + ` （参考: 枠の色の読み取り=${civOk ? '合う' : '食い違い'}） → ${verdict}`
+  const prints = cards.filter((c) => c.name === res.pickName).length;
+  console.log(`${ok == null ? '    ' : ok ? 'OK  ' : 'FAIL'} ${i + 1}: ${res.pickName}（${res.pick?.set} ${res.pick?.no}・同名${prints}刷）`
+    + ` AI=${res.sm.aiName}:${res.sm.topSim.toFixed(3)}/差${res.sm.margin.toFixed(3)} 色配置=${res.f.aiName}:${res.fingerTop.toFixed(3)}/差${res.f.margin.toFixed(3)}`
+    + (res.confident ? ' 追加計算なし' : ` 名前読み=${(res.nameScore ?? 0).toFixed(2)}`)
+    + (views.length > 1 ? ` 横向き→${vi ? 'カードの上が写真の右' : 'カードの上が写真の左'}（色配置 ${results.map((x) => x.fingerTop.toFixed(3)).join('/')}）` : '')
+    + ` （参考: 枠の色=${civOk ? '合う' : '食い違い'}） → ${res.verdict}`
     + (truth != null && !ok ? `  正解: ${truth}` : ''));
 }
-console.log(`\nAIの計算: ${aiRuns / repeat}回（1枚2回、横向きのカードは4回）・文字の読み取り: 0回`);
+if (jpnWorker) await jpnWorker.terminate();
+console.log(`\nAIの計算: ${aiRuns / repeat}回・名前の読み取り: ${ocrCalls / repeat}回（迷ったカードだけ最大2回）`);
 const fmt = (xs) => `中央値 ${median(xs).toFixed(0)}ms`;
-console.log(`1枚あたり（Node）: 切り出し ${fmt(tAll.warp)}・AI（2回、横向きは4回） ${fmt(tAll.ai)}・全カードとの照合 ${fmt(tAll.search)}・計 ${fmt(tAll.total)}（参考: 枠の色の読み取り ${fmt(tAll.civ)}。アプリでは読まない）`);
+console.log(`1枚あたり（Node）: 切り出し ${fmt(tAll.warp)}・判別（AI＋色配置＋迷ったときの追加） ${fmt(tAll.ai)}・計 ${fmt(tAll.total)}（参考: 枠の色の読み取り ${fmt(tAll.civ)}。アプリでは読まない）`);
 
 // ---- 旧経路の文字の読み取り 1回あたりの時間（Node の Tesseract.js） ----
 if (ocrBench && warped.length) {

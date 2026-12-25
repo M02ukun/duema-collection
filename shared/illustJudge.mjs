@@ -63,3 +63,41 @@ export function illustVerdict({ aiName, topSim, margin }) {
   if (topSim >= ILLUST_SURE_MIN_SIM && margin >= ILLUST_SURE_MIN_MARGIN) return 'sure';
   return 'check';
 }
+
+/**
+ * まとめ撮りの候補の点数付け。AI（DINO）の似ている度合い・色の配置の似ている度合い・
+ * （迷ったときだけ読む）名前の読み取りの一致度を合わせる。
+ *
+ * 実写真3枚（光り物中心10枚・通常5枚・光り物混じり8枚のうち検出できた20枚）で比べた結果:
+ * - AIだけでは1位が正しいのは13/20。光り物は箔の反射で色が公式画像と大きく変わり、
+ *   正解が100位以下に沈む例もあった（キユリのASMラジオ・王闘の大地・Napo獅子など）
+ * - 色の配置だけでは17/20。正しいカードは似ている度合い 0.7〜0.97 で2位の名前と大きく離れ、
+ *   向きが逆の切り出しでは 0.45〜0.65 まで落ちるので、横向きカードの正立判定にも使える
+ * - グレースケール化したAIは単体では9/20と悪いが、箔で色が暴れたカード（スローリー・チェーン）では
+ *   唯一正解を1位にした。迷ったときの追加材料として使う
+ * - 名前の読み取りは、読めれば強い（キユリのASMラジオ 0.91）が、金文字・赤文字の名前や
+ *   反射の強いカードではほとんど読めない。迷ったときだけ読んで、一致度が高いときだけ効かせる
+ * そこで色の配置の1位がはっきりしているときは色の配置を主（0.65）・AIを従（0.25）にし、
+ * 色の配置の1位が弱いとき（似ている度合い 0.62 以下。切り出しのずれ・全面箔など）はAIを主（0.65）・
+ * 色の配置を従（0.25）にする。名前は一致度 0.55 以上のときだけ最大 0.3 を足す。
+ * AIの似ている度合いは候補全体で絶対値が高く出るため、1位との差 0.12 で 0 になる形に直してから使う。
+ * 色の配置は 0.3 以下を 0、0.9 以上を 1 とする（正解はおおむね 0.7 以上、無関係なカードは 0.5 前後）
+ *
+ * @param {{id: string, name: string, aiSim: number, fpSim: number, nameScore: number}[]} cands
+ * @param {number} fingerTop 色の配置で1位だったカードの似ている度合い（重みの切り替えに使う）
+ * @returns {{id: string, name: string, score: number}[]} 点数の高い順
+ */
+export function combineIllustScores(cands, fingerTop = 0) {
+  const aiTop = Math.max(0, ...cands.map((c) => c.aiSim));
+  const t = Math.max(0, Math.min(1, (fingerTop - 0.62) / 0.13));
+  const aiW = 0.65 - 0.4 * t;
+  const fpW = 0.25 + 0.4 * t;
+  return cands
+    .map((c) => {
+      const ai = Math.max(0, Math.min(1, 1 - (aiTop - c.aiSim) / 0.12));
+      const fp = Math.max(0, Math.min(1, (c.fpSim - 0.3) / 0.6));
+      const nm = c.nameScore >= 0.55 ? 0.3 * c.nameScore : 0;
+      return { id: c.id, name: c.name, score: aiW * ai + fpW * fp + nm };
+    })
+    .sort((a, b) => b.score - a.score);
+}

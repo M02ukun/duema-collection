@@ -6,3 +6,7 @@ export declare function summarizeTop(
   nameOf: (id: string) => string | undefined,
 ): { aiId: string | null; aiName: string | null; topSim: number; margin: number; otherName: string | null };
 export declare function illustVerdict(r: { aiName: string | null; topSim: number; margin: number }): 'sure' | 'check' | 'notCard';
+export declare function combineIllustScores(
+  cands: { id: string; name: string; aiSim: number; fpSim: number; nameScore: number }[],
+  fingerTop?: number,
+): { id: string; name: string; score: number }[];

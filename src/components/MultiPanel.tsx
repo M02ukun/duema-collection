@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { normSet, type CardDb, type MasterCard } from '../carddb';
 import { warpCard } from '../cardDetect';
 import { detectCards, portraitOrders } from '../multiDetect';
-import { identifyByIllust, judge, type IdentifyResult, type Verdict } from '../identify';
+import { identifyByIllustViews, judge, type IdentifyResult, type Verdict } from '../identify';
+import type { NameIndex } from '../namerec';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
 import type { Civilization } from '../types';
@@ -49,8 +50,9 @@ function representative(cardDb: CardDb, name: string, res: IdentifyResult | null
 }
 
 /** 机に並べた複数のカードを1枚の写真から判別して、まとめて登録する */
-export function MultiPanel({ cardDb, lockedSet, onRegister, notify }: {
+export function MultiPanel({ cardDb, nameIndex, lockedSet, onRegister, notify }: {
   cardDb: CardDb;
+  nameIndex?: NameIndex | null;
   lockedSet: string;
   onRegister: (cards: { card: MasterCard; n: number }[]) => Promise<void>;
   notify: (m: string) => void;
@@ -78,13 +80,11 @@ export function MultiPanel({ cardDb, lockedSet, onRegister, notify }: {
       setItems(list);
       for (let i = 0; i < views.length; i++) {
         setBusy(`判別しています… ${i + 1}/${views.length}`);
-        // イラスト（AIの照合）だけで判別する。番号・名前・コストの文字の読み取りはしない（1枚あたり数秒かかるため）。
-        // 向きが2通りあるときは、1位の似ている度合いが高いほうを正立とみなして使う
-        let r: IdentifyResult | null = null;
-        for (const v of views[i]) {
-          const x = await identifyByIllust(v, { cardDb, aiInset: AI_INSET });
-          if (!r || x.topSim > r.topSim) { r = x; list[i] = { ...list[i], photo: v.toDataURL('image/jpeg', 0.6) }; }
-        }
+        // AIの照合と色の配置の照合で判別する。番号・コストの文字は読まず、名前も迷ったときだけ読む。
+        // 向きが2通りあるときは、色の配置の似ている度合い（orientScore）が高いほうを正立とみなして使う
+        // （AIの似ている度合いは逆向きでも高く出ることがあり、向きの判定には向かない）
+        const { res: r, viewIndex } = await identifyByIllustViews(views[i], { cardDb, aiInset: AI_INSET, nameIndex });
+        list[i] = { ...list[i], photo: views[i][viewIndex].toDataURL('image/jpeg', 0.6) };
         if (!r) continue;
         const names = [...new Set(r.ranked.map((x) => x.card.name))].slice(0, 6);
         const pick = names.length ? representative(cardDb, names[0], r, lockedSet) : null;
@@ -177,7 +177,7 @@ export function MultiPanel({ cardDb, lockedSet, onRegister, notify }: {
           <input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
         </label>
       </div>
-      <p className="hint">イラストだけで高速に判別します（番号は読まないので、刷は未確定になります）</p>
+      <p className="hint">イラストと色の配置で高速に判別します（番号は読まないので、刷は未確定になります）</p>
       {busy && <p className="progress-line"><span className="spinner" />{busy}</p>}
       {error && <p className="error">{error}</p>}
       {items.length > 0 && (

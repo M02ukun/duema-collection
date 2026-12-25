@@ -41,25 +41,28 @@ export function loadFeatures(): Promise<FeatureSet | null> {
   return loading;
 }
 
-/** カード部分の画像から、少しずつ位置と大きさをずらした特徴を作る（枠合わせのズレを吸収する） */
-function queryVectors(card: HTMLCanvasElement): Int8Array[] {
+/**
+ * カード部分の画像から、少しずつ位置と大きさをずらした特徴を作る（枠合わせのズレを吸収する）。
+ * fast のときは6通りだけにする（まとめ撮り用。全カードとの照合は特徴の数に比例して重くなるため。
+ * 実写真20枚では6通りでも18通りでも色の配置の1位は同じだった）
+ */
+function queryVectors(card: HTMLCanvasElement, fast = false): Int8Array[] {
   const W = 325, H = 454;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true })!;
   const out: Int8Array[] = [];
-  for (const s of [1, 0.93]) {
-    for (const dx of [-0.03, 0, 0.03]) {
-      for (const dy of [-0.03, 0, 0.03]) {
-        const sw = card.width * s, sh = card.height * s;
-        const sx = (card.width - sw) / 2 + dx * card.width;
-        const sy = (card.height - sh) / 2 + dy * card.height;
-        ctx.clearRect(0, 0, W, H);
-        ctx.drawImage(card, sx, sy, sw, sh, 0, 0, W, H);
-        out.push(fingerprint(ctx.getImageData(0, 0, W, H).data, W, H));
-      }
-    }
+  const specs: [number, number, number][] = fast
+    ? [[1, 0, 0], [0.93, 0, 0], [1, -0.03, 0], [1, 0.03, 0], [1, 0, -0.03], [1, 0, 0.03]]
+    : [1, 0.93].flatMap((s) => [-0.03, 0, 0.03].flatMap((dx) => [-0.03, 0, 0.03].map((dy): [number, number, number] => [s, dx, dy])));
+  for (const [s, dx, dy] of specs) {
+    const sw = card.width * s, sh = card.height * s;
+    const sx = (card.width - sw) / 2 + dx * card.width;
+    const sy = (card.height - sh) / 2 + dy * card.height;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(card, sx, sy, sw, sh, 0, 0, W, H);
+    out.push(fingerprint(ctx.getImageData(0, 0, W, H).data, W, H));
   }
   return out;
 }
@@ -79,9 +82,9 @@ function positions(fs: FeatureSet) {
 }
 
 /** 似ているカードを上位から返す。simOf で任意のカードの似ている度合いも引ける */
-export function matchImage(cardOrCards: HTMLCanvasElement | HTMLCanvasElement[], fs: FeatureSet, limit = 40): { top: ImageMatch[]; simOf: (id: string) => number } {
+export function matchImage(cardOrCards: HTMLCanvasElement | HTMLCanvasElement[], fs: FeatureSet, limit = 40, fast = false): { top: ImageMatch[]; simOf: (id: string) => number } {
   const cards = Array.isArray(cardOrCards) ? cardOrCards : [cardOrCards];
-  const qs = cards.flatMap(queryVectors).map((q) => {
+  const qs = cards.flatMap((c) => queryVectors(c, fast)).map((q) => {
     let s = 0;
     for (const v of q) s += v * v;
     return { q, norm: Math.sqrt(s) || 1 };
