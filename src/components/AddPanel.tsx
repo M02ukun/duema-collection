@@ -39,8 +39,12 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const [query, setQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
-  /** 直前に登録したカード（検索を消した後も「もう1枚」足せるように） */
+  /** 直前に登録したカード（検索を消した後も「もう1枚」や別イラストを足せるように） */
   const [lastAdded, setLastAdded] = useState<MasterCard | null>(null);
+  /** 登録後も検索語を残すか（同じカードの別イラストを続けて入れる人向け。既定は消す） */
+  const [keepQuery, setKeepQuery] = useState(() => {
+    try { return localStorage.getItem('keepQuery') === '1'; } catch { return false; }
+  });
   /** キーボード操作で選んでいる候補（グループ番号と、その中の刷の番号） */
   const [sel, setSel] = useState({ g: 0, c: 0 });
   /** ↑↓で候補選択に入った状態（この間だけ←→を刷の選択に使う。通常は文字カーソル移動） */
@@ -167,13 +171,15 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
    * ときは、検索欄の下に出る「もう1枚」ボタンで足せる。
    */
   async function changeFromSearch(m: MasterCard, delta: number) {
-    await change(m, delta, delta < 0);
+    await change(m, delta, delta < 0 || keepQuery);
     if (delta > 0) {
       setLastAdded(m);
-      setQuery('');
-      setSel({ g: 0, c: 0 });
-      setKbdActive(false);
-      requestAnimationFrame(focusSearch);
+      if (!keepQuery) {
+        setQuery('');
+        setSel({ g: 0, c: 0 });
+        setKbdActive(false);
+        requestAnimationFrame(focusSearch);
+      }
     }
   }
 
@@ -287,10 +293,36 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
                 onKeyDown={onSearchKeyDown}
                 placeholder="カード名・パック番号で検索（断片や空白区切りでも可）" />
             </div>
+            <label className="keep-query">
+              <input type="checkbox" checked={keepQuery} onChange={(e) => {
+                setKeepQuery(e.target.checked);
+                try { localStorage.setItem('keepQuery', e.target.checked ? '1' : '0'); } catch { /* 保存できなくても動作には影響しない */ }
+              }} />
+              登録後も検索語を残す
+            </label>
             {lastAdded && !query && (
-              <div className="last-added">
-                <span>直前: {lastAdded.name}（{lastAdded.set} {lastAdded.no}）所持{owned?.get(lastAdded.id) ?? 0}枚</span>
-                <button className="btn small" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
+              <div className="last-added-wrap">
+                <div className="last-added">
+                  <span>直前: {lastAdded.name}（{lastAdded.set} {lastAdded.no}）所持{owned?.get(lastAdded.id) ?? 0}枚</span>
+                  <button className="btn small" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
+                </div>
+                {cardDb.sameName(lastAdded.name).length > 1 && (
+                  <>
+                    <p className="hint same-name-hint">同じカードの別イラストも、タップで1枚追加できます</p>
+                    <div className="same-name-strip">
+                      {cardDb.sameName(lastAdded.name).map((c) => (
+                        <button key={c.id} type="button"
+                          className={`same-name-item${c.id === lastAdded.id ? ' current' : ''}`}
+                          title={`${c.name}（${c.set} ${c.no}）を1枚追加`}
+                          onClick={() => void changeFromSearch(c, 1)}>
+                          <CardThumb card={c} fallback={<span className="same-name-fallback">{c.set}</span>} />
+                          <span className="same-name-set">{c.set}</span>
+                          <span className="same-name-count">{owned?.get(c.id) ?? 0}枚</span>
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
