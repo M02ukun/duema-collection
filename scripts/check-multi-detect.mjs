@@ -1,0 +1,152 @@
+// 「まとめて撮る」のカード位置検出（shared/cardRegions.mjs）を Node で確かめる。
+//
+//   node scripts/check-multi-detect.mjs [写真 [期待枚数]]... [--verbose]
+//
+// - 写真を渡すと、アプリと同じく長辺 640px に縮小して検出し、見つかった枚数と各 box（元画像の座標）を出す。
+//   写真ごとに期待枚数を続けて書くと、枚数が違ったときに失敗扱いにする
+// - 写真がなくても、スクリプト内で作る合成シーン（無地の机にカードらしい長方形を並べたもの）で
+//   検出数を確かめる。こちらは毎回必ず実行する
+//   合成シーンでは枚数だけでなく、各カードの外枠と検出した box が十分重なる（IoU 0.7 以上）ことも確かめる
+//   （カードのイラスト欄だけを1枚と見誤っても枚数は合ってしまうため）
+// - どれか1つでも期待と違えば終了コード 1
+import sharp from 'sharp';
+import { findCardRegionsCore } from '../shared/cardRegions.mjs';
+
+const MAXDIM = 640;
+const args = process.argv.slice(2);
+const verbose = args.includes('--verbose');
+const rest = args.filter((a) => a !== '--verbose');
+let failed = false;
+
+/** 2つの box（x, y, w, h）の IoU */
+function iou(a, b) {
+  const ix = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const iy = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inter = ix * iy;
+  return inter / (a.w * a.h + b.w * b.h - inter);
+}
+
+function report(name, regions, expected, ms, W, H, dbg, truth) {
+  let ok = expected == null || regions.length === expected;
+  // 正解の外枠ごとに、いちばんよく重なる検出 box を探す
+  const bad = (truth ?? []).filter((t) => Math.max(0, ...regions.map((r) => iou(r.box, t))) < 0.7);
+  if (bad.length) ok = false;
+  if (!ok) failed = true;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${regions.length}枚${expected != null ? `（期待 ${expected}）` : ''} ${ms.toFixed(0)}ms`);
+  for (const r of regions) {
+    const b = r.box;
+    console.log(`       box x=${Math.round(b.x)} y=${Math.round(b.y)} w=${Math.round(b.w)} h=${Math.round(b.h)}  fill=${r.fill.toFixed(2)} aspect=${r.aspect.toFixed(2)}`);
+  }
+  for (const t of bad) console.log(`       形が合わない: 正解 x=${Math.round(t.x)} y=${Math.round(t.y)} w=${Math.round(t.w)} h=${Math.round(t.h)} に重なる box がない`);
+  if (verbose && dbg) {
+    for (const c of dbg.comps) {
+      if (c.n < W * H * 0.005) continue;
+      console.log(`       候補 ${JSON.stringify(c.param)} n=${c.n} fill=${c.fill.toFixed(2)} aspect=${c.aspect.toFixed(2)} box=${c.box.join(',')}`);
+    }
+  }
+}
+
+function run(name, rgba, W, H, scale, expected, truth) {
+  const dbg = verbose ? { comps: [] } : undefined;
+  const t = performance.now();
+  const regions = findCardRegionsCore(rgba, W, H, scale, dbg);
+  report(name, regions, expected, performance.now() - t, W, H, dbg, truth);
+  return regions;
+}
+
+// ---- 実写真 ----
+for (let i = 0; i < rest.length; i++) {
+  const file = rest[i];
+  const expected = rest[i + 1] != null && /^\d+$/.test(rest[i + 1]) ? Number(rest[++i]) : null;
+  // ブラウザの <img> と同じく EXIF の向きを反映してから縮小する
+  const img = sharp(file).rotate();
+  const { data, info } = await img.clone().raw().ensureAlpha().toBuffer({ resolveWithObject: true });
+  const s = Math.min(1, MAXDIM / Math.max(info.width, info.height));
+  const W = Math.round(info.width * s), H = Math.round(info.height * s);
+  const small = await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } })
+    .resize(W, H, { fit: 'fill' }).raw().toBuffer();
+  run(`${file} (${info.width}x${info.height})`, small, W, H, s, expected);
+}
+
+// ---- 合成シーン ----
+// 乱数は毎回同じ列にする（結果を再現できるように）
+let seed = 12345;
+const rand = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+
+/** 無地の机（少しノイズ入り）に、カードらしい長方形（枠＋中に絵柄と文字のような模様）を置いた画像を作る */
+function scene(W, H, bgColor, cards, noise = 6) {
+  const px = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) {
+    const n = (rand() - 0.5) * 2 * noise;
+    px[i * 4] = bgColor[0] + n; px[i * 4 + 1] = bgColor[1] + n; px[i * 4 + 2] = bgColor[2] + n; px[i * 4 + 3] = 255;
+  }
+  for (const c of cards) {
+    const { cx, cy, w, h, angle = 0, frame = [200, 200, 205] } = c;
+    const cs = Math.cos(angle), sn = Math.sin(angle);
+    // 絵柄は色の違うマス目、文字欄は明るい地に細い横線
+    const tile = Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const u = (x - cx) * cs + (y - cy) * sn, v = -(x - cx) * sn + (y - cy) * cs;
+      if (Math.abs(u) > w / 2 || Math.abs(v) > h / 2) continue;
+      const fu = u / w + 0.5, fv = v / h + 0.5;
+      let col = frame;
+      if (fu > 0.06 && fu < 0.94 && fv > 0.1 && fv < 0.56) col = tile[(Math.floor(fu * 5) + Math.floor(fv * 6) * 5) % 30];
+      else if (fu > 0.06 && fu < 0.94 && fv > 0.6 && fv < 0.92) col = Math.floor(fv * h) % 4 === 0 && (Math.floor(fu * 9) % 3) ? [60, 60, 60] : [235, 235, 230];
+      else if (fv <= 0.1 && fu > 0.06 && fu < 0.94) col = [40, 90, 170];
+      const i = (y * W + x) * 4;
+      px[i] = col[0]; px[i + 1] = col[1]; px[i + 2] = col[2];
+    }
+  }
+  return px;
+}
+
+/** cards を横一列（rows 段）に並べる配置を作る。gap はカード幅に対する間隔の割合 */
+function grid(W, H, cols, rows, cw, gap, opts = {}) {
+  const ch = cw * 88 / 63;
+  const tw = cols * cw + (cols - 1) * cw * gap, th = rows * ch + (rows - 1) * cw * gap;
+  const out = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    out.push({
+      cx: (W - tw) / 2 + cw / 2 + c * cw * (1 + gap) + (rand() - 0.5) * 4,
+      cy: (H - th) / 2 + ch / 2 + r * (ch + cw * gap) + (rand() - 0.5) * 4,
+      w: cw, h: ch, angle: (opts.tilt ?? 0) * (rand() - 0.5), ...opts.card,
+    });
+  }
+  return out;
+}
+
+const SCENES = [
+  // 無地の暗い机に、間をあけて横一列 5 枚（今回の写真と同じ並べ方の、素直な版）
+  { name: '合成: 暗い机・横5枚・間隔あり', W: 640, H: 288, bg: [25, 25, 28], cards: () => grid(640, 288, 5, 1, 96, 0.25), expected: 5 },
+  // 明るい木の机（ベージュ）に 2 段 × 3 枚
+  { name: '合成: 明るい机・2段x3枚', W: 640, H: 480, bg: [190, 160, 120], cards: () => grid(640, 480, 3, 2, 120, 0.3), expected: 6 },
+  // 少し傾けて置いた 4 枚
+  { name: '合成: 白い机・4枚・少し傾き', W: 640, H: 360, bg: [225, 225, 220], cards: () => grid(640, 360, 4, 1, 110, 0.35, { tilt: 0.2 }), expected: 4 },
+  // 縦長の写真に 1 枚だけ
+  { name: '合成: 縦長・1枚', W: 360, H: 640, bg: [60, 70, 60], cards: () => grid(360, 640, 1, 1, 200, 0), expected: 1 },
+  // 間隔が狭い（カード幅の 8%）横 4 枚
+  { name: '合成: 暗い机・横4枚・間隔狭め', W: 640, H: 300, bg: [30, 30, 30], cards: () => grid(640, 300, 4, 1, 120, 0.08), expected: 4 },
+  // ほぼ接するほど詰めて（カード幅の 3%）少し傾けた横 5 枚。間が太ったエッジで埋まり、エッジに沿って切らないと分かれない
+  { name: '合成: 暗い机・横5枚・ほぼ接触', W: 640, H: 288, bg: [20, 20, 22], cards: () => grid(640, 288, 5, 1, 105, 0.03, { tilt: 0.06 }), expected: 5 },
+  // カードなし（机だけ）。何も見つけないこと
+  { name: '合成: 机だけ', W: 640, H: 360, bg: [120, 100, 80], cards: () => [], expected: 0, noise: 12 },
+];
+
+/** 傾けたカードの、画像の縦横に沿った外枠 */
+function cardBox({ cx, cy, w, h, angle = 0 }) {
+  const ex = (Math.abs(Math.cos(angle)) * w + Math.abs(Math.sin(angle)) * h) / 2;
+  const ey = (Math.abs(Math.sin(angle)) * w + Math.abs(Math.cos(angle)) * h) / 2;
+  return { x: cx - ex, y: cy - ey, w: 2 * ex, h: 2 * ey };
+}
+
+for (const sc of SCENES) {
+  const cards = sc.cards();
+  const px = scene(sc.W, sc.H, sc.bg, cards, sc.noise);
+  run(sc.name, px, sc.W, sc.H, 1, sc.expected, cards.map(cardBox));
+}
+
+if (failed) {
+  console.log('\n期待と違う結果がありました');
+  process.exit(1);
+}
+console.log('\nすべて期待どおり');
