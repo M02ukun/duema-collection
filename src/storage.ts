@@ -39,7 +39,11 @@ export async function changeBoxItem(boxId: string, card: MasterCard | Card, delt
     const placed = (await db.boxItems.where('cardId').equals(card.id).toArray()).reduce((s, b) => s + b.count, 0);
     if (placed > owned) {
       if ('civ' in card) await addMaster(card, placed - owned);
-      else await db.cards.update(card.id, { count: placed, updatedAt: Date.now() });
+      else {
+        // 手入力のカード。所持記録が消えていても作り直す（update だと記録が無いときに何も起きず、箱だけに残ってしまう）
+        const { count: _count, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = card;
+        await addCard(rest, placed - owned);
+      }
     }
   }
   return next;

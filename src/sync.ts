@@ -10,7 +10,7 @@
 // 未接続のときは何もしない（従来どおり端末内だけで動く）
 import { useSyncExternalStore } from 'react';
 import { contentHash, decideSync } from '../shared/syncLogic.mjs';
-import { dataFingerprintSource, exportData, importJson, onLocalChange, withoutChangeNotify } from './db';
+import { dataFingerprintSource, emptyOwnedIds, exportData, importJson, onLocalChange, purgeEmptyOwned, withoutChangeNotify } from './db';
 import { downloadFile, getRemoteMeta, preloadGis, requestToken, revokeToken, SyncError, uploadFile, type AccessToken, type RemoteMeta } from './gdrive';
 
 const STATE_KEY = 'duema-sync';
@@ -22,8 +22,11 @@ const RECHECK_MS = 30_000;
 /** localStorage に残す状態（トークンは含めない） */
 interface Persisted {
   enabled: boolean;
-  /** 前回同期したときの、端末側とドライブ側の hash */
-  base: { localHash: string; remoteHash: string } | null;
+  /**
+   * 前回同期したときの、端末側とドライブ側の hash。
+   * cleanupLocalHash: 同期のあと端末で変えたのが「枚数0の記録の掃除」だけのときの、掃除後の端末の hash
+   */
+  base: { localHash: string; remoteHash: string; cleanupLocalHash?: string } | null;
   fileId: string | null;
   lastSyncAt: number | null;
   /** 前回の同期のあとに端末で変更があったか（表示用。判定は hash で行う） */
@@ -182,6 +185,7 @@ function runSync(): Promise<void> {
 
 async function syncOnce() {
   if (!ps.enabled) return;
+  await startupCleanup;
   if (!tokenValid()) { token = null; setView({ phase: 'needs-auth' }); return; }
   setView({ phase: 'syncing', error: null });
   lastCheckAt = Date.now();
@@ -298,17 +302,43 @@ function scheduleSync(ms = DEBOUNCE_MS) {
 }
 
 let started = false;
+let startupCleanup: Promise<void> = Promise.resolve();
+
+function handleLocalChange() {
+  savePersisted({ pendingLocal: true, localChangedAt: Date.now() });
+  setView({});
+  if (ps.enabled && tokenValid() && view.phase !== 'conflict') scheduleSync();
+}
+
+/**
+ * 所持枚数0の記録が残っていたら消す（以前の版は0枚でも記録を残していた）。
+ * 普段は count の索引を1回引くだけで終わる。消したときは、同期済みの状態からの変更が掃除だけなら
+ * base.cleanupLocalHash に印を付けて、ほかの端末の変更と競合扱いにならないようにする（decideSync）。
+ * 変更通知は1回だけ（削除ごとには出さない）
+ */
+async function cleanupEmptyOwned() {
+  try {
+    if (!(await emptyOwnedIds()).length) return;
+    const before = ps.enabled && ps.base ? (await localSnapshot()).hash : null;
+    const removed = await withoutChangeNotify(() => purgeEmptyOwned());
+    if (!removed) return;
+    if (before != null && ps.base && before === ps.base.localHash) {
+      const after = (await localSnapshot()).hash;
+      savePersisted({ base: { ...ps.base, cleanupLocalHash: after }, pendingLocal: true });
+      setView({});
+    } else {
+      handleLocalChange();
+    }
+  } catch { /* 掃除できなくても次回の起動でまた試す */ }
+}
 
 /** アプリの起動時に1回呼ぶ */
 export function initSync() {
   if (started) return;
   started = true;
   if (ps.enabled) preloadGis();
-  onLocalChange(() => {
-    savePersisted({ pendingLocal: true, localChangedAt: Date.now() });
-    setView({});
-    if (ps.enabled && tokenValid() && view.phase !== 'conflict') scheduleSync();
-  });
+  onLocalChange(handleLocalChange);
+  startupCleanup = cleanupEmptyOwned();
   document.addEventListener('visibilitychange', () => {
     if (!ps.enabled || !tokenValid() || view.phase === 'conflict') return;
     if (document.visibilityState === 'hidden') {

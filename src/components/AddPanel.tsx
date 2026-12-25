@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useBackLayer } from '../history';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db';
+import { changeOwnedCount, db } from '../db';
 import { addMaster, changeBoxItem } from '../storage';
 import type { Box } from '../types';
 import { cardImageUrl, normNo, normSet, type CardDb, type MasterCard } from '../carddb';
@@ -158,7 +158,8 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const results = useMemo(() => (cardDb && query ? cardDb.search(query) : []), [cardDb, query]);
 
   /**
-   * イラストごとの −/＋。0枚になっても記録は残す（一覧の「0枚も表示」で見える）。
+   * イラストごとの −/＋。0枚になったら所持記録は消える（changeOwnedCount）。
+   * 直前バーは lastAdded（公式リストのカード）で表示するので、記録が消えても「所持0枚」と出るだけで壊れない。
    * 登録で所持数が更新されると再描画・画像の遅延読み込み・同期バナーの出入りで
    * ブラウザのスクロール位置調整（scroll anchoring）が働き、画面が上へ飛ぶことが
    * あるため、操作前の位置を覚えて、意図しない移動があれば戻す。
@@ -171,9 +172,9 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
       if (targetBox) await changeBoxItem(targetBox.id, m, delta, false);
       notify(`${m.name} を追加（${n + delta}枚）${targetBox ? ` → ${targetBox.name}` : ''}`);
     } else if (n > 0) {
-      await db.cards.update(m.id, { count: Math.max(0, n + delta), updatedAt: Date.now() });
+      const next = await changeOwnedCount(m.id, delta);
       if (targetBox) await changeBoxItem(targetBox.id, m, delta, false);
-      notify(`${m.name} を減らしました（${Math.max(0, n + delta)}枚）`);
+      notify(`${m.name} を減らしました（${next}枚）`);
     }
     if (keepScroll) {
       requestAnimationFrame(() => {

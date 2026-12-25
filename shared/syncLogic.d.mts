@@ -9,7 +9,7 @@ export declare function decideSync(s: {
   localEmpty: boolean;
   localChangedAt?: number | null;
   remote: { hash: string; updatedAt: number } | null;
-  base: { localHash: string; remoteHash: string } | null;
+  base: { localHash: string; remoteHash: string; cleanupLocalHash?: string } | null;
 }): SyncDecision;
 export type DriveErrorKind = 'auth' | 'api-disabled' | 'scope' | 'rate' | 'quota' | 'not-found' | 'network' | 'server' | 'other';
 export declare function describeDriveError(status: number, body: unknown): { kind: DriveErrorKind; message: string };

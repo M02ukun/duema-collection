@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useBackLayer } from '../history';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db';
+import { changeOwnedCount, db, deleteOwnedCard } from '../db';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, type Card, type Civilization } from '../types';
 import { CardForm } from './CardForm';
 import { civBg } from './CostBadge';
@@ -35,7 +35,6 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   const [costMax, setCostMax] = useState('');
   const [type, setType] = useState('');
   const [setCode, setSetCode] = useState('');
-  const [showZero, setShowZero] = useState(false);
   const [place, setPlace] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('cost');
   const [desc, setDesc] = useState(false);
@@ -63,7 +62,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     const min = costMin === '' ? -Infinity : Number(costMin);
     const max = costMax === '' ? Infinity : Number(costMax);
     const out = cards.filter((c) => {
-      if (!showZero && c.count <= 0) return false;
+      if (c.count <= 0) return false;
       if (place && st) {
         if (place === 'loose') { if (st.looseOf(c.id) <= 0) return false; }
         else if (!st.placesOf(c.id).some((p) => `${p.kind}:${p.id}` === place)) return false;
@@ -104,14 +103,16 @@ export function CollectionList({ notify, st, onOpenPlace }: {
       return r * dir || collator.compare(a.name, b.name);
     });
     return out;
-  }, [cards, q, civs, civMode, costMin, costMax, type, setCode, showZero, sortKey, desc, place, st]);
+  }, [cards, q, civs, civMode, costMin, costMax, type, setCode, sortKey, desc, place, st]);
 
   const totalKinds = list.length;
   const totalCount = list.reduce((s, c) => s + Math.max(0, c.count), 0);
   const activeFilters = [q, costMin, costMax, type, setCode, place].filter(Boolean).length + civs.length + (civMode !== 'any' ? 1 : 0);
 
   async function bump(c: Card, d: number) {
-    await db.cards.update(c.id, { count: Math.max(0, c.count + d), updatedAt: Date.now() });
+    // 0枚になったら所持記録ごと消える（箱からも外れる。デッキのリストには残る）
+    const next = await changeOwnedCount(c.id, d);
+    if (next === 0) notify(`「${c.name}」を0枚にしたので、所持から外しました`);
   }
 
   function reset() {
@@ -127,7 +128,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
         <div className="panel">
           <button className="btn danger" onClick={async () => {
             if (!confirm(`「${editing.name}」を削除しますか？`)) return;
-            await db.cards.delete(editing.id);
+            await deleteOwnedCard(editing.id);
             notify(`「${editing.name}」を削除しました`);
             setEditing(null);
           }}>このカードを削除</button>
@@ -189,7 +190,6 @@ export function CollectionList({ notify, st, onOpenPlace }: {
                 </select>
               </label>
             )}
-            <label className="check"><input type="checkbox" checked={showZero} onChange={(e) => setShowZero(e.target.checked)} /> 0枚のカードも表示</label>
             <button className="btn" onClick={reset}>条件をリセット</button>
           </div>
         )}

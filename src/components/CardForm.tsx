@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { addCard, db } from '../db';
+import { addCard, db, putOwnedCard } from '../db';
 import { cardImageUrl } from '../carddb';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, makeCardId, type Card, type Civilization } from '../types';
 
@@ -111,11 +111,9 @@ export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', 
       if (id !== editing.id && (await db.cards.get(id))) {
         return alertMsg('同じパック記号・番号のカードがすでにあります');
       }
-      await db.transaction('rw', db.cards, async () => {
-        if (id !== editing.id) await db.cards.delete(editing.id);
-        await db.cards.put({ ...editing, ...base, count: ownedCount, updatedAt: Date.now() });
-      });
-      onSaved(`「${base.name}」を更新しました`);
+      // 所持枚数を0にして保存したら、所持記録ごと消す（箱からも外す）
+      await putOwnedCard({ ...editing, ...base, count: ownedCount }, editing.id);
+      onSaved(ownedCount > 0 ? `「${base.name}」を更新しました` : `「${base.name}」を0枚にしたので、所持から外しました`);
     } else {
       await addCard(base, addCount);
       onSaved(`「${base.name}」を ${addCount} 枚登録しました`);

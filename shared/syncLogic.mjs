@@ -31,13 +31,16 @@ export function contentHash(str) {
  * - 両方変わった                        → conflict（黙って上書きせず、ユーザーに選ばせる）
  *   ただし一度も同期していない端末でローカルが空なら、ドライブをそのまま取り込む（新しい端末の初回）
  * - ドライブにファイルが無い            → ローカルが空でなければ upload、空なら noop
+ * - ローカルの変更が「枚数0の記録の掃除」だけ（base.cleanupLocalHash と一致）なら、
+ *   ドライブが変わっていれば download（取り込み時にも掃除されるので失うものはない）、
+ *   変わっていなければ upload（掃除結果をほかの端末へ伝える）。掃除だけで競合にはしない
  *
  * @param {{
  *   localHash: string,
  *   localEmpty: boolean,
  *   localChangedAt?: number | null,
  *   remote: { hash: string, updatedAt: number } | null,
- *   base: { localHash: string, remoteHash: string } | null,
+ *   base: { localHash: string, remoteHash: string, cleanupLocalHash?: string } | null,
  * }} s
  * @returns {{ action: 'noop' | 'upload' | 'download' | 'conflict', reason: string, newer: 'local' | 'remote' | null }}
  */
@@ -52,8 +55,13 @@ export function decideSync(s) {
       : { action: 'upload', reason: 'ドライブにまだファイルがない', newer };
   }
   if (remote.hash && remote.hash === localHash) return { action: 'noop', reason: '中身が同じ', newer };
-  const localChanged = base ? localHash !== base.localHash : !localEmpty;
   const remoteChanged = base ? remote.hash !== base.remoteHash : true;
+  if (base?.cleanupLocalHash && localHash === base.cleanupLocalHash && localHash !== base.localHash) {
+    return remoteChanged
+      ? { action: 'download', reason: 'この端末の変更は枚数0の記録の掃除だけで、ドライブが新しくなっている', newer }
+      : { action: 'upload', reason: 'この端末で枚数0の記録を掃除した', newer };
+  }
+  const localChanged = base ? localHash !== base.localHash : !localEmpty;
   if (!localChanged && !remoteChanged) return { action: 'noop', reason: 'どちらも変わっていない', newer };
   if (remoteChanged && !localChanged) return { action: 'download', reason: 'ドライブだけが新しくなっている', newer };
   if (localChanged && !remoteChanged) return { action: 'upload', reason: 'この端末だけが新しくなっている', newer };
