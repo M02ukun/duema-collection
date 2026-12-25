@@ -4,7 +4,8 @@
 //
 // - 写真からカードを見つけ（shared/cardRegions.mjs。アプリと同じく長辺 640px に縮小）、まっすぐに切り出して
 //   （幅 1300px。アプリと同じ）、画像認識AI（DINOv2-small、onnxruntime-node）で全カードと照合する。
-//   AIの入力はアプリと同じく「そのまま＋四辺 3% 内側」の2つで、カードごとに似ているほうを使う
+//   AIの入力はアプリと同じく「そのまま＋四辺 3% 内側」の2つで、カードごとに似ているほうを使う。
+//   写真の中で横向きのカードは、アプリと同じく 90 度ずらした2通りで照合し、1位の似ている度合いが高い向きを使う
 // - 確かさ（sure / check / notCard）は shared/illustJudge.mjs の illustVerdict で決める（アプリと同じ関数）。
 //   参考として、枠の色（文明）の読み取り（src/costciv.ts の readCiv。canvas の代わりに画素の配列を渡す）が
 //   1位のカードと合うかも表示する（アプリのイラストだけの判別では使わない。illustVerdict の説明）
@@ -100,6 +101,13 @@ function homography(from, to) {
   }
   return A.map((row, i) => row[8] / row[i]);
 }
+/** src/multiDetect.ts の portraitOrders と同じ（四隅の形が横長なら、並びを 90 度ずらした2通りを返す） */
+function portraitOrders(c) {
+  const d = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  if (d(c[0], c[1]) + d(c[3], c[2]) <= d(c[0], c[3]) + d(c[1], c[2])) return [c];
+  return [[c[3], c[0], c[1], c[2]], [c[1], c[2], c[3], c[0]]];
+}
+
 function warp(src, sw, sh, corners, width) {
   const height = Math.round(width * 88 / 63);
   const Hm = homography([{ x: 0, y: 0 }, { x: width, y: 0 }, { x: width, y: height }, { x: 0, y: height }], corners);
@@ -158,42 +166,52 @@ let aiRuns = 0;
 const warped = [];
 for (const [i, r] of regions.entries()) {
   const t0 = performance.now();
-  const card = warp(full, info.width, info.height, r.quad, WARP_W);
+  // 写真の中で横向きのカードは、正立の向きが2通りあるので両方切り出す（src/multiDetect.ts の portraitOrders と同じ）
+  const views = portraitOrders(r.quad).map((q) => warp(full, info.width, info.height, q, WARP_W));
   const t1 = performance.now();
-  warped.push(card);
   // ---- ここから identifyByIllust と同じ処理（枠の色は参考の表示用で、アプリでは読まない） ----
-  const civ = readCiv(fakeCanvas(card));
-  const t2 = performance.now();
-  const inputs = [card, await inset(card, AI_INSET)];
   const aiTimes = [];
-  let qs;
+  let qss;
   for (let k = 0; k < repeat; k++) {
     const ta = performance.now();
-    qs = [];
-    for (const x of inputs) { qs.push(await embed(x.data, x.width, x.height)); aiRuns++; }
+    qss = [];
+    for (const v of views) {
+      const qs = [];
+      for (const x of [v, await inset(v, AI_INSET)]) { qs.push(await embed(x.data, x.width, x.height)); aiRuns++; }
+      qss.push(qs);
+    }
     aiTimes.push(performance.now() - ta);
   }
   const t3 = performance.now();
-  const top = search(qs);
+  // 向きが2通りあるときは、1位の似ている度合いが高いほうを正立とみなす（MultiPanel と同じ）
+  const tops = qss.map((qs) => search(qs));
+  const vi = tops.reduce((b, t, j) => (t[0].sim > tops[b][0].sim ? j : b), 0);
+  const top = tops[vi], card = views[vi];
   const t4 = performance.now();
+  warped.push(card);
+  const t2 = performance.now();
+  const civ = readCiv(fakeCanvas(card));
+  tAll.civ.push(performance.now() - t2);
   const sm = summarizeTop(top, (id) => byId.get(id)?.name);
   const civOnly = { cost: null, ...civ };
   const aiTop = byId.get(sm.aiId);
   const civOk = !aiTop || costCivScore(civOnly, aiTop) >= 0;
   const verdict = illustVerdict({ aiName: sm.aiName, topSim: sm.topSim, margin: sm.margin });
-  tAll.warp.push(t1 - t0); tAll.civ.push(t2 - t1); tAll.ai.push(median(aiTimes)); tAll.search.push(t4 - t3);
+  tAll.warp.push(t1 - t0); tAll.ai.push(median(aiTimes)); tAll.search.push(t4 - t3);
   tAll.total.push((t1 - t0) + median(aiTimes) + (t4 - t3));
   const truth = truths[i];
   const ok = truth == null ? null : sm.aiName === truth || sm.aiName?.split(' / ')[0] === truth;
   if (ok === false) failed = true;
   const prints = cards.filter((c) => c.name === sm.aiName).length;
   console.log(`${ok == null ? '    ' : ok ? 'OK  ' : 'FAIL'} ${i + 1}: ${sm.aiName}（${aiTop?.set} ${aiTop?.no}・同名${prints}刷）`
-    + ` sim=${sm.topSim.toFixed(3)} 差=${sm.margin.toFixed(3)}（次点 ${sm.otherName}） （参考: 枠の色の読み取り=${civOk ? '合う' : '食い違い'}） → ${verdict}`
+    + ` sim=${sm.topSim.toFixed(3)} 差=${sm.margin.toFixed(3)}（次点 ${sm.otherName}）`
+    + (views.length > 1 ? ` 横向き→${vi ? 'カードの上が写真の右' : 'カードの上が写真の左'}（1位 ${tops.map((t) => t[0].sim.toFixed(3)).join('/')}）` : '')
+    + ` （参考: 枠の色の読み取り=${civOk ? '合う' : '食い違い'}） → ${verdict}`
     + (truth != null && !ok ? `  正解: ${truth}` : ''));
 }
-console.log(`\nAIの計算: ${aiRuns / repeat}回（1枚2回）・文字の読み取り: 0回`);
+console.log(`\nAIの計算: ${aiRuns / repeat}回（1枚2回、横向きのカードは4回）・文字の読み取り: 0回`);
 const fmt = (xs) => `中央値 ${median(xs).toFixed(0)}ms`;
-console.log(`1枚あたり（Node）: 切り出し ${fmt(tAll.warp)}・AI 2回 ${fmt(tAll.ai)}・全カードとの照合 ${fmt(tAll.search)}・計 ${fmt(tAll.total)}（参考: 枠の色の読み取り ${fmt(tAll.civ)}。アプリでは読まない）`);
+console.log(`1枚あたり（Node）: 切り出し ${fmt(tAll.warp)}・AI（2回、横向きは4回） ${fmt(tAll.ai)}・全カードとの照合 ${fmt(tAll.search)}・計 ${fmt(tAll.total)}（参考: 枠の色の読み取り ${fmt(tAll.civ)}。アプリでは読まない）`);
 
 // ---- 旧経路の文字の読み取り 1回あたりの時間（Node の Tesseract.js） ----
 if (ocrBench && warped.length) {

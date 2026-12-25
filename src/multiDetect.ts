@@ -37,6 +37,24 @@ export function findCardRegions(src: Src, debug?: CardRegionsDebug) {
   return findCardRegionsCore(ctx.getImageData(0, 0, W, H).data, W, H, s, debug);
 }
 
+/**
+ * 切り出し（warpCard。四隅を縦長のカードの左上・右上・右下・左下として引き伸ばす）に渡す四隅の並び。
+ * 検出の四隅は写真の上下左右で決まるので、写真の中でカードが横向き（長辺が水平）だと、
+ * そのままでは横長のカードを縦長に押しつぶしてしまう。そのときは並びを 90 度ずらして長辺を縦にする。
+ * 90 度ずらす向き（カードの上が写真の右か左か）は四隅の形からは決まらないので、両方を返す。
+ * どちらが正立かは、呼び出し側でAIの照合を両方で行い、1位の似ている度合いが高いほうを選ぶ。
+ * - 根拠: 縦の写真に横向きで並べた10枚（scripts/check-illust-identify.mjs で確認）で、名前が正しく出た6枚は
+ *   すべて正立の向きのほうが 1 位の似ている度合いが 0.022〜0.052 高かった（逆さまのイラストはどのカードにも似にくい）
+ * - コストの円の位置（正立なら左上）で決める案は、光り物では円の周りも反射で色が乱れて読みにくいのでやめた
+ * - 速さ: 横向きのカードだけAIの計算が1枚 2 回 → 4 回になる。縦向き（ふつうの撮り方）のカードは変わらない
+ */
+export function portraitOrders(c: Found['corners']): Found['corners'][] {
+  const d = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
+  if (d(c[0], c[1]) + d(c[3], c[2]) <= d(c[0], c[3]) + d(c[1], c[2])) return [c];
+  // カードの上が写真の左（左下の角がカードの左上）／写真の右（右上の角がカードの左上）
+  return [[c[3], c[0], c[1], c[2]], [c[1], c[2], c[3], c[0]]];
+}
+
 /** 写真の中のカードをすべて見つけ、それぞれの四隅を返す */
 export function detectCards(src: Src): Found[] {
   const { w: W0, h: H0 } = size(src);

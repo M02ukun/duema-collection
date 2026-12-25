@@ -98,14 +98,26 @@ function scene(W, H, bgColor, cards, noise = 6) {
     const cs = Math.cos(angle), sn = Math.sin(angle);
     // 絵柄は色の違うマス目、文字欄は明るい地に細い横線。tile を渡すと同じ絵柄にする（同じカードを並べた場合）
     const tile = c.tile ?? Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]);
+    // 光り物（foil）: 枠の内側全面に、画素ごとに色の変わる明るい虹色のざらつきと斜めの縞を入れる
+    // （実物の箔押しと同じく、カードの中が全面エッジになる）。glare: カードの上の白い反射（中心 gu, gv・半径 gr はカードの幅に対する割合）
+    const ph = c.foil ? rand() * 6.3 : 0;
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const u = (x - cx) * cs + (y - cy) * sn, v = -(x - cx) * sn + (y - cy) * cs;
       if (Math.abs(u) > w / 2 || Math.abs(v) > h / 2) continue;
       const fu = u / w + 0.5, fv = v / h + 0.5;
       let col = frame;
-      if (fu > 0.06 && fu < 0.94 && fv > 0.1 && fv < 0.56) col = tile[(Math.floor(fu * 5) + Math.floor(fv * 6) * 5) % 30];
+      const inner = fu > 0.06 && fu < 0.94 && fv > 0.04 && fv < 0.96;
+      if (c.foil && inner) {
+        const t = (u + v) * 0.35 + ph;
+        const k = 0.6 + 0.4 * Math.sin(t * 1.7);
+        col = [0, 2.1, 4.2].map((o) => (120 + 120 * Math.sin(t + o)) * k + (rand() - 0.5) * 90);
+      } else if (fu > 0.06 && fu < 0.94 && fv > 0.1 && fv < 0.56) col = tile[(Math.floor(fu * 5) + Math.floor(fv * 6) * 5) % 30];
       else if (fu > 0.06 && fu < 0.94 && fv > 0.6 && fv < 0.92) col = Math.floor(fv * h) % 4 === 0 && (Math.floor(fu * 9) % 3) ? [60, 60, 60] : [235, 235, 230];
       else if (fv <= 0.1 && fu > 0.06 && fu < 0.94) col = [40, 90, 170];
+      if (c.glare) {
+        const g = Math.hypot(fu - c.glare.gu, (fv - c.glare.gv) * h / w) / c.glare.gr;
+        if (g < 1) col = col.map((q) => q + (255 - q) * (1 - g * g) * 0.9);
+      }
       const i = (y * W + x) * 4;
       px[i] = col[0]; px[i + 1] = col[1]; px[i + 2] = col[2];
     }
@@ -123,6 +135,30 @@ function grid(W, H, cols, rows, cw, gap, opts = {}) {
       cx: (W - tw) / 2 + cw / 2 + c * cw * (1 + gap) + (rand() - 0.5) * 4,
       cy: (H - th) / 2 + ch / 2 + r * (ch + cw * gap) + (rand() - 0.5) * 4,
       w: cw, h: ch, angle: (opts.tilt ?? 0) * (rand() - 0.5), ...opts.card,
+    });
+  }
+  return out;
+}
+
+/** 光り物を多く混ぜたカード（7 割が光り物、3 割に白い反射） */
+const foilCard = () => ({ foil: rand() < 0.7, glare: rand() < 0.3 ? { gu: 0.2 + rand() * 0.6, gv: 0.2 + rand() * 0.6, gr: 0.25 + rand() * 0.2 } : undefined });
+
+/** 横 5 枚 x 2 段を画面いっぱい（高さの 8 割強）に並べる。gaps は段ごとの間隔（カード幅に対する割合） */
+function foilRows(W, H, gaps) {
+  const cw = 74;
+  return gaps.flatMap((gap, r) => grid(W, H / 2, 5, 1, cw, gap, { tilt: 0.04 }).map((c) => ({ ...c, cy: c.cy + r * (H / 2 - 4) + 4, ...foilCard() })));
+}
+
+/** 縦の写真に、横向きのカードを 2 列 x 5 段。左の列は接して並べる。右下の1枚だけ縦向き */
+function foilCols(W, H) {
+  const cl = 105, cs = cl * 63 / 88, out = [];
+  for (let col = 0; col < 2; col++) for (let r = 0; r < 5; r++) {
+    const gap = col === 0 ? 0 : 0.05 * cl;
+    const upright = col === 1 && r === 4;
+    out.push({
+      cx: W / 2 + (col - 0.5) * (cl + 10) + (rand() - 0.5) * 3,
+      cy: (H - 5 * cs - 4 * gap) / 2 + cs / 2 + r * (cs + gap) + (rand() - 0.5) * 2,
+      w: upright ? cs : cl, h: upright ? cl : cs, angle: (rand() - 0.5) * 0.04, ...foilCard(),
     });
   }
   return out;
@@ -146,6 +182,13 @@ const SCENES = [
   // 同じカードを4枚、狭い間隔（カード幅の 8%）で少し傾けて並べた
   // （同じ絵柄で 4% まで詰めると、変更前の検出でも真ん中の2枚がくっついて1枚になる。既知の弱点）
   { name: '合成: 同じカード4枚・間隔狭め', W: 640, H: 300, bg: [22, 22, 24], cards: () => { const tile = Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]); return grid(640, 300, 4, 1, 120, 0.08, { tilt: 0.05, card: { tile } }); }, expected: 4 },
+  // 光り物（全面が虹色のざらつき＋白い反射）が大半の 10 枚を、画面いっぱいに大きく、狭い間隔（カード幅の 5%、
+  // 640px 縮小で 3〜4px）で 2 段に並べた。間がエッジを太らせた分でふさがり、何枚もが1つのかたまりになりやすい
+  { name: '合成: 光り物・大きいカード・2段x5枚・間隔狭め', W: 640, H: 288, bg: [18, 18, 20], cards: () => foilRows(640, 288, [0.05, 0.05]), expected: 10 },
+  // 上の段は接して（間隔 0）並べた。間に机が見えないので、ほかのカードの大きさから枚数を割り出して分ける
+  { name: '合成: 光り物・上の段は接して並べた2段x5枚', W: 640, H: 288, bg: [18, 18, 20], cards: () => foilRows(640, 288, [0, 0.05]), expected: 10 },
+  // 縦の写真に横向き（長辺が水平）で 2 列 x 5 段。左の列は接して並べた（縦横混在の確認も兼ねて右下の1枚だけ縦向き）
+  { name: '合成: 光り物・横向き2列x5段（縦の写真）', W: 288, H: 640, bg: [18, 18, 20], cards: () => foilCols(288, 640), expected: 10 },
   // カードなし（机だけ）。何も見つけないこと
   { name: '合成: 机だけ', W: 640, H: 360, bg: [120, 100, 80], cards: () => [], expected: 0, noise: 12 },
 ];

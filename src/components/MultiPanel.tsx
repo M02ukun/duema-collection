@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { normSet, type CardDb, type MasterCard } from '../carddb';
 import { warpCard } from '../cardDetect';
-import { detectCards } from '../multiDetect';
+import { detectCards, portraitOrders } from '../multiDetect';
 import { identifyByIllust, judge, type IdentifyResult, type Verdict } from '../identify';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
@@ -72,13 +72,20 @@ export function MultiPanel({ cardDb, lockedSet, onRegister, notify }: {
       await img.decode();
       const found = detectCards(img);
       if (!found.length) { setError('カードが見つかりませんでした。無地の机に、少し間をあけて並べて撮ってください'); return; }
-      const cards = found.map((d) => warpCard(img, d.corners, 1300));
-      const list: Item[] = cards.map((c) => ({ photo: c.toDataURL('image/jpeg', 0.6), res: null, names: [], pick: null, on: false, verdict: null, printFixed: false }));
+      // 写真の中で横向きのカードは、正立の向きが2通り考えられるので両方切り出す（portraitOrders）
+      const views = found.map((d) => portraitOrders(d.corners).map((c) => warpCard(img, c, 1300)));
+      const list: Item[] = views.map((v) => ({ photo: v[0].toDataURL('image/jpeg', 0.6), res: null, names: [], pick: null, on: false, verdict: null, printFixed: false }));
       setItems(list);
-      for (let i = 0; i < cards.length; i++) {
-        setBusy(`判別しています… ${i + 1}/${cards.length}`);
-        // イラスト（AIの照合）だけで判別する。番号・名前・コストの文字の読み取りはしない（1枚あたり数秒かかるため）
-        const r = await identifyByIllust(cards[i], { cardDb, aiInset: AI_INSET });
+      for (let i = 0; i < views.length; i++) {
+        setBusy(`判別しています… ${i + 1}/${views.length}`);
+        // イラスト（AIの照合）だけで判別する。番号・名前・コストの文字の読み取りはしない（1枚あたり数秒かかるため）。
+        // 向きが2通りあるときは、1位の似ている度合いが高いほうを正立とみなして使う
+        let r: IdentifyResult | null = null;
+        for (const v of views[i]) {
+          const x = await identifyByIllust(v, { cardDb, aiInset: AI_INSET });
+          if (!r || x.topSim > r.topSim) { r = x; list[i] = { ...list[i], photo: v.toDataURL('image/jpeg', 0.6) }; }
+        }
+        if (!r) continue;
         const names = [...new Set(r.ranked.map((x) => x.card.name))].slice(0, 6);
         const pick = names.length ? representative(cardDb, names[0], r, lockedSet) : null;
         const verdict = judge(r);
