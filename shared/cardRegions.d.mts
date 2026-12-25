@@ -18,6 +18,10 @@ export interface CardRegion {
   /** 元画像 → 縮小画像の縮小率 */
   scale: number;
 }
+/** 2つの四角形の重なり。iou は共通部分÷合わせた面積、inner は共通部分÷小さいほうの面積 */
+export declare function quadOverlap(a: CardRegionPt[], b: CardRegionPt[]): { iou: number; inner: number };
+/** 同じ物理カードを指す検出（四角形が大きく重なるもの）を1つにする。残したものを元の順で返す */
+export declare function dedupeQuads<T extends { quad: CardRegionPt[]; score: number }>(items: T[]): T[];
 export interface CardRegionsDebug { mask?: Uint8Array; W?: number; H?: number; comps?: unknown[] }
 export declare function findCardRegionsCore(
   rgba: Uint8Array | Uint8ClampedArray,

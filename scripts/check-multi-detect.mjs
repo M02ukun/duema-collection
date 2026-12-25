@@ -8,14 +8,19 @@
 //   検出数を確かめる。こちらは毎回必ず実行する
 //   合成シーンでは枚数だけでなく、各カードの外枠と検出した box が十分重なる（IoU 0.7 以上）ことも確かめる
 //   （カードのイラスト欄だけを1枚と見誤っても枚数は合ってしまうため）
+// - 重複の除去（dedupeQuads）も、四角形を直接与えるケースで確かめる（同じカードの取り直し・カードの一部・
+//   2枚がくっついた四角形は1つにまとめ、同じカードを2枚並べた・少し重ねた2枚は消さないこと）
+// - --repeat N を付けると、各写真・シーンを N 回検出して所要時間の中央値と初回を出す（速度の比較用）
 // - どれか1つでも期待と違えば終了コード 1
 import sharp from 'sharp';
-import { findCardRegionsCore } from '../shared/cardRegions.mjs';
+import { dedupeQuads, findCardRegionsCore } from '../shared/cardRegions.mjs';
 
 const MAXDIM = 640;
 const args = process.argv.slice(2);
 const verbose = args.includes('--verbose');
-const rest = args.filter((a) => a !== '--verbose');
+const ri = args.indexOf('--repeat');
+const repeat = ri >= 0 ? Math.max(1, Number(args[ri + 1]) || 1) : 1;
+const rest = args.filter((a, i) => a !== '--verbose' && (ri < 0 || (i !== ri && i !== ri + 1)));
 let failed = false;
 
 /** 2つの box（x, y, w, h）の IoU */
@@ -26,13 +31,16 @@ function iou(a, b) {
   return inter / (a.w * a.h + b.w * b.h - inter);
 }
 
-function report(name, regions, expected, ms, W, H, dbg, truth) {
+function report(name, regions, expected, ms, W, H, dbg, truth, times) {
   let ok = expected == null || regions.length === expected;
   // 正解の外枠ごとに、いちばんよく重なる検出 box を探す
   const bad = (truth ?? []).filter((t) => Math.max(0, ...regions.map((r) => iou(r.box, t))) < 0.7);
   if (bad.length) ok = false;
   if (!ok) failed = true;
-  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${regions.length}枚${expected != null ? `（期待 ${expected}）` : ''} ${ms.toFixed(0)}ms`);
+  const t = times && times.length > 1
+    ? `初回 ${times[0].toFixed(0)}ms・中央値 ${[...times].sort((a, b) => a - b)[times.length >> 1].toFixed(0)}ms（${times.length}回）`
+    : `${ms.toFixed(0)}ms`;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} ${name}: ${regions.length}枚${expected != null ? `（期待 ${expected}）` : ''} ${t}`);
   for (const r of regions) {
     const b = r.box;
     console.log(`       box x=${Math.round(b.x)} y=${Math.round(b.y)} w=${Math.round(b.w)} h=${Math.round(b.h)}  fill=${r.fill.toFixed(2)} aspect=${r.aspect.toFixed(2)}`);
@@ -48,9 +56,14 @@ function report(name, regions, expected, ms, W, H, dbg, truth) {
 
 function run(name, rgba, W, H, scale, expected, truth) {
   const dbg = verbose ? { comps: [] } : undefined;
-  const t = performance.now();
-  const regions = findCardRegionsCore(rgba, W, H, scale, dbg);
-  report(name, regions, expected, performance.now() - t, W, H, dbg, truth);
+  const times = [];
+  let regions;
+  for (let k = 0; k < repeat; k++) {
+    const t = performance.now();
+    regions = findCardRegionsCore(rgba, W, H, scale, k === 0 ? dbg : undefined);
+    times.push(performance.now() - t);
+  }
+  report(name, regions, expected, times[0], W, H, dbg, truth, times);
   return regions;
 }
 
@@ -83,8 +96,8 @@ function scene(W, H, bgColor, cards, noise = 6) {
   for (const c of cards) {
     const { cx, cy, w, h, angle = 0, frame = [200, 200, 205] } = c;
     const cs = Math.cos(angle), sn = Math.sin(angle);
-    // 絵柄は色の違うマス目、文字欄は明るい地に細い横線
-    const tile = Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]);
+    // 絵柄は色の違うマス目、文字欄は明るい地に細い横線。tile を渡すと同じ絵柄にする（同じカードを並べた場合）
+    const tile = c.tile ?? Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const u = (x - cx) * cs + (y - cy) * sn, v = -(x - cx) * sn + (y - cy) * cs;
       if (Math.abs(u) > w / 2 || Math.abs(v) > h / 2) continue;
@@ -128,6 +141,11 @@ const SCENES = [
   { name: '合成: 暗い机・横4枚・間隔狭め', W: 640, H: 300, bg: [30, 30, 30], cards: () => grid(640, 300, 4, 1, 120, 0.08), expected: 4 },
   // ほぼ接するほど詰めて（カード幅の 3%）少し傾けた横 5 枚。間が太ったエッジで埋まり、エッジに沿って切らないと分かれない
   { name: '合成: 暗い机・横5枚・ほぼ接触', W: 640, H: 288, bg: [20, 20, 22], cards: () => grid(640, 288, 5, 1, 105, 0.03, { tilt: 0.06 }), expected: 5 },
+  // 同じカード（同じ絵柄）を2枚、少し間をあけて並べた。重なりで重複を除いても2枚とも残ること
+  { name: '合成: 同じカード2枚並び', W: 640, H: 360, bg: [28, 28, 30], cards: () => { const tile = Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]); return grid(640, 360, 2, 1, 150, 0.12, { card: { tile } }); }, expected: 2 },
+  // 同じカードを4枚、狭い間隔（カード幅の 8%）で少し傾けて並べた
+  // （同じ絵柄で 4% まで詰めると、変更前の検出でも真ん中の2枚がくっついて1枚になる。既知の弱点）
+  { name: '合成: 同じカード4枚・間隔狭め', W: 640, H: 300, bg: [22, 22, 24], cards: () => { const tile = Array.from({ length: 30 }, () => [rand() * 255, rand() * 255, rand() * 255]); return grid(640, 300, 4, 1, 120, 0.08, { tilt: 0.05, card: { tile } }); }, expected: 4 },
   // カードなし（机だけ）。何も見つけないこと
   { name: '合成: 机だけ', W: 640, H: 360, bg: [120, 100, 80], cards: () => [], expected: 0, noise: 12 },
 ];
@@ -143,6 +161,33 @@ for (const sc of SCENES) {
   const cards = sc.cards();
   const px = scene(sc.W, sc.H, sc.bg, cards, sc.noise);
   run(sc.name, px, sc.W, sc.H, 1, sc.expected, cards.map(cardBox));
+}
+
+// ---- 重複の除去（四角形を直接与える） ----
+/** 中心 (cx, cy)・幅 w・高さ h・傾き a の四角形の四隅（左上・右上・右下・左下） */
+function rect(cx, cy, w, h, a = 0) {
+  const c = Math.cos(a), s = Math.sin(a);
+  return [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]].map(([u, v]) => ({ x: cx + u * c - v * s, y: cy + u * s + v * c }));
+}
+const DEDUPE = [
+  // 実機で起きた「同じカードが2回」: 四隅がわずかにずれた同じカード。四隅の確かなほう（score 高）を残す
+  { name: '同じカードの取り直し', items: [{ tag: 'a', quad: rect(200, 200, 126, 176), score: 0.6 }, { tag: 'b', quad: rect(204, 197, 120, 172, 0.03), score: 0.9 }], expect: ['b'] },
+  // カード全体と、そのイラスト欄だけ（カードの一部）。カード全体を残す
+  { name: 'カードとその一部', items: [{ tag: 'card', quad: rect(200, 200, 126, 176), score: 0.7 }, { tag: 'part', quad: rect(200, 175, 110, 80), score: 0.72 }], expect: ['card'] },
+  // スリーブの外側と内側（大きさがほぼ同じ）。score が同じなら大きいほう（外側）を残す
+  { name: 'スリーブの外と内', items: [{ tag: 'in', quad: rect(200, 200, 120, 168), score: 0.8 }, { tag: 'out', quad: rect(200, 200, 130, 180), score: 0.8 }], expect: ['out'] },
+  // 2枚がくっついた四角形と、1枚ずつの四角形。1枚ずつを残す
+  { name: '2枚がくっついた四角形', items: [{ tag: 'L', quad: rect(150, 200, 126, 176), score: 0.7 }, { tag: 'R', quad: rect(290, 200, 126, 176), score: 0.7 }, { tag: 'both', quad: rect(220, 200, 266, 176), score: 0.75 }], expect: ['L', 'R'] },
+  // 同じカードを2枚、間をあけて並べた。どちらも残す
+  { name: '同じカード2枚並び', items: [{ tag: 'L', quad: rect(150, 200, 126, 176), score: 0.7 }, { tag: 'R', quad: rect(285, 200, 126, 176), score: 0.7 }], expect: ['L', 'R'] },
+  // 少し（幅の 15%）重ねて置いた2枚。どちらも残す
+  { name: '少し重ねた2枚', items: [{ tag: 'L', quad: rect(150, 200, 126, 176), score: 0.7 }, { tag: 'R', quad: rect(257, 205, 126, 176, 0.05), score: 0.7 }], expect: ['L', 'R'] },
+];
+for (const t of DEDUPE) {
+  const got = dedupeQuads(t.items).map((x) => x.tag);
+  const ok = got.length === t.expect.length && t.expect.every((e) => got.includes(e));
+  if (!ok) failed = true;
+  console.log(`${ok ? 'OK  ' : 'FAIL'} 重複除去: ${t.name}: 残した ${got.join(',') || 'なし'}（期待 ${t.expect.join(',')}）`);
 }
 
 if (failed) {

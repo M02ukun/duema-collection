@@ -3,9 +3,10 @@
  *
  * 1. 長辺 640px に縮小し、カードのだいたいの場所（かたまり）を見つける（shared/cardRegions.mjs。Node の検証と同じ計算）
  * 2. かたまりの周りを少し広めに切り出し、1枚用の輪郭検出（detectCard）で四隅を正確に決める
+ * 3. 四隅を決め直した結果、同じカードに寄ったもの（四角形が大きく重なるもの）は1つにする（dedupeQuads）
  */
 import { detectCard, type Pt } from './cardDetect';
-import { findCardRegionsCore, type CardRegionsDebug } from '../shared/cardRegions.mjs';
+import { dedupeQuads, findCardRegionsCore, type CardRegionsDebug } from '../shared/cardRegions.mjs';
 
 type Src = HTMLCanvasElement | HTMLImageElement;
 // 位置探しは粗くてよいので縮小して速くする。スリーブのふち〜カードの枠の幅が数 px 残る大きさ
@@ -16,6 +17,8 @@ export interface Found {
   confidence: number;
   /** 大まかな位置（元画像の座標） */
   box: { x: number; y: number; w: number; h: number };
+  /** 輪郭検出で四隅が取れず、かたまりの四隅をそのまま使った */
+  fallback?: boolean;
 }
 
 function size(src: Src) {
@@ -79,7 +82,10 @@ export function detectCards(src: Src): Found[] {
       : null;
     // 輪郭検出の結果が、かたまりと大きさが大きく違うときは、かたまりの四隅を使う
     if (corners && Math.abs(Math.log(quadArea(corners) / blobArea)) < 0.2) res.push({ corners, confidence: det!.confidence, box: r.box });
-    else res.push({ corners: r.quad, confidence: 0.4, box: r.box });
+    else res.push({ corners: r.quad, confidence: 0.4, box: r.box, fallback: true });
   }
-  return res;
+  // 別々のかたまりから、四隅を合わせ直した結果が同じカードに寄ることがある（同じカードが2回出る）ので、
+  // 四角形が大きく重なるものは1つにする。輪郭検出で四隅が取れたもの（confidence 0.4 以上）を、
+  // かたまりの四隅のままのもの（0.3 扱い）より優先する
+  return dedupeQuads(res.map((f) => ({ f, quad: f.corners, score: f.fallback ? 0.3 : f.confidence }))).map((d) => d.f);
 }

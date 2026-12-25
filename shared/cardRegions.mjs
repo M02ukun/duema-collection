@@ -24,10 +24,11 @@ const PARAMS = [
   // 元の設定。無地の机に間をあけて並べた写真はこれで十分に分かれる
   { blur: 0, pct: null, R: 2, cut: 'open', E: 0 },
   // 机に反射や模様があると中央値基準ではエッジが画像の半分近くを占めてしまうので、
-  // 上位 8% だけをエッジにする（カードの縁＋絵柄の強いところがおおむね収まる量）
-  { blur: 1, pct: 0.92, R: 1, cut: 'open', E: 2 },
-  // 同じエッジで、エッジに沿って切る。カード同士がほぼ接していても分かれる。
+  // 上位 8% だけをエッジにして、エッジに沿って切る。カード同士がほぼ接していても分かれる。
   // 戻す量 5 は、640px 縮小でのスリーブのふち〜カードの枠までの幅（太らせたエッジ込みで 4〜6px）
+  // （以前は同じエッジでオープニング（E: 2）する組もあったが、テスト写真・それを明るさ/ぼけ/JPEG/回転/切り取り/
+  //  ノイズ等で変えた12通り・合成シーンのどれでも、その組を抜いて結果が変わらなかったので、速さのために外した。
+  //  下の pct 0.95・E: 3 の組が同じ役目を果たしている）
   { blur: 1, pct: 0.92, R: 1, cut: 'edge', E: 5 },
   // さらに強いところだけ。カード同士の間が狭く、間の机のエッジでくっつく場合向け
   { blur: 1, pct: 0.95, R: 1, cut: 'open', E: 3 },
@@ -399,6 +400,98 @@ function isMerged(c, cands) {
   return false;
 }
 
+/** 凸多角形の面積（点の順はどちら回りでもよい） */
+function polyArea(P) {
+  let s = 0;
+  for (let j = 0; j < P.length; j++) { const p = P[j], n = P[(j + 1) % P.length]; s += p.x * n.y - n.x * p.y; }
+  return Math.abs(s) / 2;
+}
+
+/** 点の集まりの凸包（左回り）。検出した四隅がわずかにへこんだ四角形になっても重なりを測れるようにする */
+function hull(pts) {
+  const P = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (const p of P.reverse()) { while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
+
+/** 凸多角形 a と b の共通部分（Sutherland–Hodgman。どちらも左回り） */
+function clip(a, b) {
+  let out = a;
+  for (let j = 0; j < b.length && out.length; j++) {
+    const p = b[j], q = b[(j + 1) % b.length];
+    const side = (r) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+    const inp = out;
+    out = [];
+    for (let k = 0; k < inp.length; k++) {
+      const c = inp[k], d = inp[(k + 1) % inp.length];
+      const sc = side(c), sd = side(d);
+      if (sc >= 0) out.push(c);
+      if ((sc >= 0) !== (sd >= 0)) {
+        const t = sc / (sc - sd);
+        out.push({ x: c.x + (d.x - c.x) * t, y: c.y + (d.y - c.y) * t });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * 2つの四角形（四隅）の重なり。iou は共通部分 ÷ 合わせた面積、inner は共通部分 ÷ 小さいほうの面積
+ * @param {{x:number,y:number}[]} a
+ * @param {{x:number,y:number}[]} b
+ */
+export function quadOverlap(a, b) {
+  const ha = hull(a), hb = hull(b);
+  const A = polyArea(ha), B = polyArea(hb);
+  if (!A || !B) return { iou: 0, inner: 0 };
+  const I = polyArea(clip(ha, hb));
+  return { iou: I / (A + B - I), inner: I / Math.min(A, B) };
+}
+
+/**
+ * 最後に、同じ物理カードを指す検出が2つ以上残らないようにする。
+ * 検出の途中（かたまりの段階）でも重なりは除いているが、かたまりどうしは重ならなくても、
+ * 四隅を合わせ直した結果が同じカードに寄ることがある（2枚がくっついたかたまりの四隅を
+ * 1枚用の輪郭検出が片方のカードに合わせ直した場合など）。実機で同じカードの切り抜きが2回出たのはこれ。
+ *
+ * 同じカードとみなす条件:
+ * - iou 0.5 以上（ほぼ同じ四角形）、または
+ * - 小さいほうの 7 割以上がもう一方に含まれる（カードの一部・スリーブの内側だけを別に拾った等）
+ * 本当に同じカードを2枚並べた場合は、四角形どうしはほとんど重ならない（並べた間隔ぶん離れる）ので消えない。
+ * 少し重ねて置いた2枚でも、ふつうは片方の 7 割以上を覆うほどは重ねない。
+ *
+ * どれを残すか:
+ * 1. 互いに重ならない小さい検出を2つ以上すっぽり含む大きい四角形は、2枚以上がくっついたものなので捨てる
+ * 2. 残りは score の高い順（呼び出し側で「四隅の確かさ・カードらしさ」を入れる）に、重なるものを除きながら残す。
+ *    score には面積の割合（最大 1）の 0.05 倍を足して比べ、score がほぼ同じなら面積の大きいほうを先にする
+ *    （小さいほうはカードの一部であることが多い）
+ * @template {{ quad: {x:number,y:number}[], score: number }} T
+ * @param {T[]} items
+ * @returns {T[]} 残したもの（元の順）
+ */
+export function dedupeQuads(items) {
+  const area = items.map((it) => polyArea(hull(it.quad)));
+  const ov = items.map((a, i) => items.map((b, j) => (i === j ? null : quadOverlap(a.quad, b.quad))));
+  // i の中に入っている（i より 25% 以上小さく、7 割以上が i に含まれる）検出
+  const inside = (i) => items.map((_, j) => j).filter((j) => j !== i && area[j] < area[i] * 0.75 && ov[i][j].inner >= 0.7);
+  const merged = items.map((_, i) => {
+    const parts = inside(i);
+    return parts.some((a, x) => parts.slice(x + 1).some((b) => ov[a][b].iou < 0.2));
+  });
+  // score に、面積（いちばん大きいものを 1 とした割合）の 0.05 倍を足した順。score がほぼ同じなら大きいほうが先になる
+  const maxA = Math.max(1e-9, ...area);
+  const key = items.map((it, i) => it.score + 0.05 * (area[i] / maxA));
+  const order = items.map((_, i) => i).filter((i) => !merged[i]).sort((i, j) => key[j] - key[i] || i - j);
+  const kept = [];
+  for (const i of order) {
+    if (!kept.some((k) => ov[i][k].iou >= 0.5 || ov[i][k].inner >= 0.7)) kept.push(i);
+  }
+  return kept.sort((a, b) => a - b).map((i) => items[i]);
+}
+
 /**
  * @param {Uint8Array | Uint8ClampedArray} rgba 幅 W・高さ H の RGBA 画素（縮小済みの写真）
  * @param {number} W
@@ -459,9 +552,11 @@ export function findCardRegionsCore(rgba, W, H, scale = 1, debug) {
   const maxA = Math.max(0, ...kept.map((o) => o.n));
   const k = 1 / scale;
   const pt = (i) => ({ x: ((i % W) + 0.5) * k, y: (((i / W) | 0) + 0.5) * k });
+  // 極端に小さいもの（いちばん大きいかたまりの3割以下）は除く
+  kept = kept.filter((o) => o.n > maxA * 0.3);
+  // マスクの重なりでは別物でも、四隅の四角形どうしが大きく重なるもの（同じカードの別の取り方）は1つにする
+  kept = dedupeQuads(kept.map((o) => ({ o, quad: o.corners.map(pt), score: o.fill }))).map((d) => d.o);
   return kept
-    // 極端に小さいもの（いちばん大きいかたまりの3割以下）は除く
-    .filter((o) => o.n > maxA * 0.3)
     .map((o) => ({
       box: { x: o.x0 * k, y: o.y0 * k, w: (o.x1 - o.x0 + 1) * k, h: (o.y1 - o.y0 + 1) * k },
       fill: o.fill, aspect: o.aspect, area: o.n / N,

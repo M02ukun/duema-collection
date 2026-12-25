@@ -244,6 +244,7 @@ form.panel.row { flex-direction: row; flex-wrap: nowrap; align-items: center; }
 .multi-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .multi-body select { width: 100%; }
 .multi-warn { font-size: 12px; color: var(--short); }
+.multi-notcard summary { cursor: pointer; padding: 6px 2px 10px; color: var(--sub); font-size: 13px; }
 .multi-ills { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
 .multi-ills button { flex: none; border: 2px solid transparent; background: none; padding: 1px; border-radius: 6px; display: flex; flex-direction: column; align-items: center; gap: 2px; color: var(--sub); font-size: 10px; cursor: pointer; }
 .multi-ills button.on { border-color: var(--accent); color: var(--text); }
