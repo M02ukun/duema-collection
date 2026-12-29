@@ -40,6 +40,9 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchBoxRef = useRef<HTMLDivElement>(null);
   const sameNameStripRef = useRef<HTMLDivElement>(null);
+  /** 直前バーの列を最後に追従させたカード名と、キーボード移動による追従かどうか */
+  const stripShownNameRef = useRef<string | null>(null);
+  const stripKbdMoveRef = useRef(false);
   /** 直前に登録したカード（検索を消した後も「もう1枚」や別イラストを足せるように） */
   const [lastAdded, setLastAdded] = useState<MasterCard | null>(null);
   /** 登録後も検索語を残すか（同じカードの別イラストを続けて入れる人向け。既定は消す） */
@@ -61,16 +64,24 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const [manual, setManual] = useState<{ key: number; values: Partial<FormValues> } | null>(null);
 
   /**
-   * 直前バーの同名刷列で、直前に登録した刷が見えるよう横スクロールだけ追従させる。
-   * 刷が多いカードでは登録した刷が列の右の方にあって画面外になるため。
+   * 直前バーの同名収録違い列の横スクロール追従。
+   * クリックで登録するたびに列が動くと、次に押そうとした位置に別のカードが来て
+   * 誤登録の原因になるため、追従するのはキーボードで選択を動かしたときと、
+   * 別のカードの列に切り替わった初回（登録した収録違いが見えるように）だけ。
    * ページ全体は動かさない（列のscrollLeftだけを最小限調整する）。
    */
   useEffect(() => {
+    if (query) { stripShownNameRef.current = null; stripKbdMoveRef.current = false; return; }
     const strip = sameNameStripRef.current;
-    // キーボード選択中は選択中の刷、そうでなければ直前に登録した刷が見えるようにする
-    const cur = strip?.querySelector<HTMLElement>('.same-name-item.kbd-selected')
-      ?? strip?.querySelector<HTMLElement>('.same-name-item.current');
-    if (!strip || !cur) return;
+    if (!strip || !lastAdded) return;
+    const kbdMove = stripKbdMoveRef.current;
+    stripKbdMoveRef.current = false;
+    const nameChanged = stripShownNameRef.current !== lastAdded.name;
+    stripShownNameRef.current = lastAdded.name;
+    if (!kbdMove && !nameChanged) return;
+    const cur = strip.querySelector<HTMLElement>('.same-name-item.kbd-selected')
+      ?? strip.querySelector<HTMLElement>('.same-name-item.current');
+    if (!cur) return;
     const pad = 8;
     const left = cur.offsetLeft;
     const right = left + cur.offsetWidth;
@@ -227,7 +238,12 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   const resultGroups = useMemo(() => (cardDb ? cardDb.groupByName(results) : []), [cardDb, results]);
 
   const selGroup = resultGroups[Math.min(sel.g, Math.max(0, resultGroups.length - 1))];
-  const selCard = selGroup?.cards[Math.min(sel.c, Math.max(0, selGroup.cards.length - 1))];
+  // 収録違いの並びは公式リスト順で固定なので、検索で当たった収録違い（first）の位置から
+  // キーボード選択を始める（パック番号検索で当たった収録違いをEnterで登録できるように）
+  const firstHitIndex = (g: typeof selGroup) => Math.max(0, g?.cards.findIndex((c) => g.first.has(c.id)) ?? 0);
+  const selCard = selGroup?.cards[kbdActive
+    ? Math.min(sel.c, Math.max(0, selGroup.cards.length - 1))
+    : firstHitIndex(selGroup)];
 
   /** 直前バーの同名刷列（別イラスト一覧）と、その中でキーボード選択している刷 */
   const sameNameCards = useMemo(
@@ -241,6 +257,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
     if (sameNameCards.length < 2) return;
     const cur = Math.max(0, sameNameCards.findIndex((c) => c.id === stripSelCard?.id));
     const next = Math.min(sameNameCards.length - 1, Math.max(0, cur + d));
+    stripKbdMoveRef.current = true;
     setStripSelId(sameNameCards[next].id);
     setStripActive(true);
   }
@@ -278,7 +295,10 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
       e.preventDefault();
       setKbdActive(true);
       const d = e.key === 'ArrowDown' ? 1 : -1;
-      setSel((prev) => ({ g: Math.min(resultGroups.length - 1, Math.max(0, prev.g + d)), c: 0 }));
+      setSel((prev) => {
+        const g = Math.min(resultGroups.length - 1, Math.max(0, prev.g + d));
+        return { g, c: firstHitIndex(resultGroups[g]) };
+      });
     } else if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && kbdActive) {
       if (!selGroup) return;
       e.preventDefault();

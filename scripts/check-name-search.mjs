@@ -108,6 +108,25 @@ const sameName = (name) => index.byKey.get(nameKey(name)) ?? [];
     `${index.byKey.size}グループ / normName ${keyCount}種`);
 }
 
+// 収録違いの並びは入力（検索で当たった収録違い・押して選んだ収録違い）によらず公式リスト順で固定。
+// 左端にないものを押したときに左端へ移動すると、次に押す位置がずれて誤登録になるため
+{
+  const romanov = sameName('大邪眼B・ロマノフ');
+  const want = romanov.map((c) => c.id);
+  const orders = [
+    groupByName([romanov[romanov.length - 1]])[0].cards.map((c) => c.id),
+    groupByName([romanov[2]])[0].cards.map((c) => c.id),
+    groupByName([...romanov].reverse())[0].cards.map((c) => c.id),
+    groupByName(search('Bロマノフ')).find((g) => g.cards.some((c) => c.id === want[0])).cards.map((c) => c.id),
+  ];
+  check('収録違いの並びは入力順によらず一定（選んだものが左端へ移動しない）',
+    orders.every((o) => JSON.stringify(o) === JSON.stringify(want)),
+    orders.map((o) => o[0]).join(' / '));
+  // 当たった収録違いは first で分かる（強調表示用。並びは変えない）
+  const g = groupByName([romanov[romanov.length - 1]])[0];
+  check('当たった収録違いは first に入る', g.first.has(romanov[romanov.length - 1].id) && g.cards[0].id === want[0]);
+}
+
 if (failed) {
   console.log(`\n${failed}件失敗`);
   process.exit(1);

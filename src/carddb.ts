@@ -112,8 +112,9 @@ export class CardDb {
   }
 
   /**
-   * カードを名前ごとにまとめ、それぞれに同名の別イラスト（表記ゆれの刷も含む）を全部くっつける。
-   * first に入っているカードは、そのグループの先頭に並べる。グループの name は代表の表記。
+   * カードを名前ごとにまとめ、それぞれに同名の別イラスト（表記ゆれの収録違いも含む）を全部くっつける。
+   * グループ内の並びは公式リスト順で固定し、選んだ収録違いを先頭へ移動させない
+   * （押した後に並びが変わると誤登録の原因になる）。first は強調表示用。グループの name は代表の表記。
    */
   groupByName(cards: MasterCard[], maxGroups = 30): { name: string; cards: MasterCard[]; first: Set<string> }[] {
     return groupCardsByName(this.nameIndex, cards, maxGroups);

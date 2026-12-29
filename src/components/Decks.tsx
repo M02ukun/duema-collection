@@ -3,7 +3,7 @@ import { db } from '../db';
 import { type CardDb, type MasterCard } from '../carddb';
 import { importMessage } from '../../shared/deckFill.mjs';
 import {
-  changeDeckItemAutoFill, deckLines, deleteDeck, fillDeckShortage, importDeckText, placeLabel, resolveCard,
+  changeDeckItem, confirmDeck, deckLines, deckPendingFillCount, deleteDeck, importDeckText, placeLabel, resolveCard,
   type DeckLine, type Storage,
 } from '../storage';
 import { newId, type Civilization, type Deck } from '../types';
@@ -88,10 +88,12 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
   const total = lines.reduce((s, l) => s + l.need, 0);
   const short = lines.reduce((s, l) => s + l.short, 0);
 
-  /** 組んであるデッキに入れたとき、所持が足りなければ選んだ収録違いとして所持に足す */
+  /**
+   * デッキのカードを増減する。押した瞬間には所持へ入れない
+   * （押し間違えても、「デッキ登録」を押す前なら減らして直せる）。
+   */
   async function change(m: { id: string; name: string }, d: number) {
-    const n = await changeDeckItemAutoFill(deck, m, d, cardDb);
-    if (n) notify(`${m.name}を所持に${n}枚追加しました`);
+    await changeDeckItem(deck.id, m, d);
   }
 
   async function doImport() {
@@ -107,12 +109,19 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
     }
   }
 
-  async function fillShort() {
-    if (!confirm(`不足している${short}枚を所持カードに追加します。実物を持っているときだけ使ってください。`)) return;
+  // 確定したら所持へ追加される枚数（収録違い単位の不足。名前単位の不足 short とは別に数える）
+  const pending = deckPendingFillCount(deck.id, st);
+
+  /** デッキ登録の確定。不足分を選んだ絵柄で所持に追加し、「組んである」にする */
+  async function registerDeck() {
+    const msg = pending > 0
+      ? `デッキ登録します。不足している${pending}枚を、選んだ絵柄で所持カードに追加します。実物を持っているときだけ使ってください。`
+      : 'デッキ登録します（所持への追加はありません）。';
+    if (!confirm(msg)) return;
     setBusy(true);
     try {
-      const n = await fillDeckShortage(deck.id, cardDb);
-      notify(n ? `所持に${n}枚追加しました` : '追加する不足はありませんでした');
+      const n = await confirmDeck(deck.id, cardDb);
+      notify(n ? `デッキを登録し、所持に${n}枚追加しました` : 'デッキを登録しました');
     } finally {
       setBusy(false);
     }
@@ -138,8 +147,11 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
           <button className={`btn ${importing ? 'primary' : ''}`} onClick={() => setImporting((s) => !s)}>貼り付け</button>
           {total > 0 && <button className="btn" onClick={() => copy(listText, 'デッキリスト')}>コピー</button>}
           {short > 0 && <button className="btn" onClick={() => copy(shortText, '不足リスト')}>不足をコピー</button>}
-          {short > 0 && <button className="btn" onClick={fillShort} disabled={busy}>不足分を所持に追加</button>}
+          <button className="btn primary" onClick={registerDeck} disabled={busy || (deck.built && pending === 0)}>
+            {deck.built && pending === 0 ? 'デッキ登録済み' : pending > 0 ? `デッキ登録（所持に${pending}枚追加）` : 'デッキ登録'}
+          </button>
         </div>
+        {pending > 0 && <p className="hint">カードを選んだ時点では所持に入りません。最後に「デッキ登録」を押すと、不足分{pending}枚が選んだ絵柄で所持に入ります。</p>}
         {importing && (
           <div className="stack">
             <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)}
@@ -158,7 +170,7 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
         <button className={mode === 'edit' ? 'on' : ''} onClick={() => setMode('edit')}>カードを選ぶ</button>
         <button className={mode === 'check' ? 'on' : ''} onClick={() => setMode('check')}>不足・置き場所{short ? ` ${short}` : ''}</button>
       </div>
-      {mode === 'edit' && (cardDb ? <DeckEditor deck={deck} lines={lines} cardDb={cardDb} st={st} onChange={change} /> : <p className="progress-line"><span className="spinner" />読み込み中…</p>)}
+      {mode === 'edit' && (cardDb ? <DeckEditor deck={deck} lines={lines} cardDb={cardDb} st={st} onChange={change} pending={pending} /> : <p className="progress-line"><span className="spinner" />読み込み中…</p>)}
       {mode === 'check' && <section className="panel">
         {short > 0 && <label className="check"><input type="checkbox" checked={onlyShort} onChange={(e) => setOnlyShort(e.target.checked)} /> 不足のみ</label>}
         {!lines.length && <p className="hint">カードがありません</p>}

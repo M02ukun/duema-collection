@@ -20,24 +20,17 @@ export declare function computeDeckLines<I extends FillDeckItem>(
   deckItems: I[],
   ownedByName: Map<string, number>,
 ): ComputedDeckLine<I>[];
-export declare function fillTarget<I extends { count: number }>(items: I[]): I | null;
-export declare function planFill(
-  lines: { key: string; short: number; items: { cardId: string; name: string; count: number }[] }[],
-  onlyKeys?: Set<string>,
-): { cardId: string; name: string; add: number }[];
-export interface PickFillData {
+export interface ConfirmFillData {
   deckId: string;
   decks: FillDeck[];
   deckItems: FillDeckItem[];
   cards: { id: string; count: number }[];
 }
 export declare function cardShortage(
-  data: PickFillData,
+  data: ConfirmFillData,
   cardId: string,
 ): { need: number; usedElsewhere: number; owned: number; short: number };
-export declare function planPickFill(
-  data: PickFillData,
-  card: { id: string; name: string },
-  delta: number,
+export declare function planConfirmFill(
+  data: ConfirmFillData,
 ): { cardId: string; name: string; add: number }[];
 export declare function importMessage(r: { added: number; missCount?: number }): string;

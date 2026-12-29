@@ -9,12 +9,14 @@ import { CostBadge } from './CostBadge';
 /**
  * デッキを作る画面。上にいまのデッキ（常に見える）、下でカードを探してタップで追加する。
  */
-export function DeckEditor({ deck, lines, cardDb, st, onChange }: {
+export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
   deck: Deck;
   lines: DeckLine[];
   cardDb: CardDb;
   st: Storage;
   onChange: (m: MasterCard, d: number) => void;
+  /** 「デッキ登録」を押すと所持へ追加される枚数（収録違い単位の不足） */
+  pending?: number;
 }) {
   const [q, setQ] = useState('');
   const [civs, setCivs] = useState<Civilization[]>([]);
@@ -67,7 +69,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange }: {
       <section className="panel deck-pane">
         <div className="deck-pane-head">
           <b className={total > 40 ? 'short' : ''}>{total} / 40枚</b>
-          {short > 0 ? <span className="short">不足{short}</span> : total > 0 ? <span className="ok">OK</span> : null}
+          {short > 0 ? <span className="short">不足{short}</span> : pending > 0 ? <span className="short">所持未登録{pending}</span> : total > 0 ? <span className="ok">OK</span> : null}
           <span className="hint">タップで減らす</span>
         </div>
         {deckCards.length ? (

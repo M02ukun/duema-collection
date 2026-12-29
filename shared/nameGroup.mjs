@@ -44,8 +44,11 @@ export function buildNameIndex(cards) {
 }
 
 /**
- * カードを名前ごとにまとめ、それぞれに同名の別イラスト（表記ゆれの刷も含む）を全部くっつける。
- * cards に入っているカードは、そのグループの先頭に並べる（first に id が入る）。
+ * カードを名前ごとにまとめ、それぞれに同名の別イラスト（表記ゆれの収録違いも含む）を全部くっつける。
+ * グループ内の並びは公式リスト順（index.byKey の順）で固定する。入力カード（検索で当たった
+ * 収録違いや、押して選んだ収録違い）を先頭へ移動させない。押した後に並びが変わると、
+ * 次に押そうとした位置に別のカードが来て誤登録の原因になるため。
+ * cards に入っているカードの id は first に入れて、強調表示にだけ使う。
  * グループの name は代表の表記。
  */
 export function groupCardsByName(index, cards, maxGroups = 30) {
@@ -55,11 +58,10 @@ export function groupCardsByName(index, cards, maxGroups = 30) {
     let g = groups.get(k);
     if (!g) {
       if (groups.size >= maxGroups) continue;
-      g = { name: index.displayOf.get(k) ?? c.name, cards: [], first: new Set() };
+      g = { name: index.displayOf.get(k) ?? c.name, cards: [...(index.byKey.get(k) ?? [])], first: new Set() };
       groups.set(k, g);
     }
-    if (!g.first.has(c.id)) { g.first.add(c.id); g.cards.push(c); }
+    g.first.add(c.id);
   }
-  for (const [k, g] of groups) for (const c of index.byKey.get(k) ?? []) if (!g.first.has(c.id)) g.cards.push(c);
   return [...groups.values()];
 }

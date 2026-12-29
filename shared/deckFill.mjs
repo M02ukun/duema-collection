@@ -42,29 +42,6 @@ export function computeDeckLines(deckId, decks, deckItems, ownedByName) {
   });
 }
 
-/** 不足分を所持に足すときの追加先。デッキ項目のうち枚数がいちばん多い収録違い（同数なら先のもの） */
-export function fillTarget(items) {
-  let best = null;
-  for (const it of items) if (it.count > 0 && (!best || it.count > best.count)) best = it;
-  return best;
-}
-
-/**
- * 不足分を所持に追加する計画（「不足分を所持に追加」ボタン用）。
- * 追加先は行ごとに fillTarget（枚数のいちばん多い収録違い）。onlyKeys（normName の集合）を渡すと、その名前の行だけを対象にする
- */
-export function planFill(lines, onlyKeys) {
-  const out = [];
-  for (const l of lines) {
-    if (l.short <= 0) continue;
-    if (onlyKeys && !onlyKeys.has(l.key)) continue;
-    const t = fillTarget(l.items);
-    if (!t) continue;
-    out.push({ cardId: t.cardId, name: t.name, add: l.short });
-  }
-  return out;
-}
-
 /**
  * 収録違い（cardId）単位の不足。need = このデッキでのその cardId の枚数、
  * usedElsewhere = ほかの「組んである」デッキでのその cardId の枚数（組みたいデッキの分は差し引かない）、
@@ -84,16 +61,22 @@ export function cardShortage({ deckId, decks, deckItems, cards }, cardId) {
 }
 
 /**
- * 組んであるデッキに収録違い card を delta 枚入れた直後の、自動で所持に足す計画。
- * 不足は収録違い（cardId）単位（cardShortage）。同名の別絵柄を持っていても、選んだ絵柄が足りなければ足す。
- * 追加先は選んだ収録違いそのもの。枚数は min(不足, delta)。入れる前から残っていた不足は今回の絵柄に寄せない。
- * delta <= 0（減らす）なら何もしない。data は書き込み直後の { deckId, decks, deckItems, cards }
+ * 「デッキ登録」を押した時点で、不足分を所持に追加する計画。
+ * カードを選んだ瞬間には所持へ入れず、確定時にまとめて足す（押し間違えても確定前なら直せる）。
+ * 不足は収録違い（cardId）単位（cardShortage）で、デッキで選んだ絵柄そのものに追加する。
+ * 同名の別絵柄を持っていても、選んだ絵柄が足りなければその絵柄を足す。
+ * data は確定時点の { deckId, decks, deckItems, cards }
  */
-export function planPickFill(data, card, delta) {
-  if (!(delta > 0)) return [];
-  const { short } = cardShortage(data, card.id);
-  if (short <= 0) return [];
-  return [{ cardId: card.id, name: card.name, add: Math.min(short, delta) }];
+export function planConfirmFill(data) {
+  const seen = new Set();
+  const out = [];
+  for (const i of data.deckItems) {
+    if (i.deckId !== data.deckId || seen.has(i.cardId)) continue;
+    seen.add(i.cardId);
+    const { short } = cardShortage(data, i.cardId);
+    if (short > 0) out.push({ cardId: i.cardId, name: i.name, add: short });
+  }
+  return out;
 }
 
 /** 貼り付け結果の通知文。例:「40枚を追加 · 2行は該当なし」 */
