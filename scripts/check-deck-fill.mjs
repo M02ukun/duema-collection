@@ -1,6 +1,6 @@
 // デッキの不足計算と「不足分を所持に追加」の計画（shared/deckFill.mjs）の確認。
 // 実行: node scripts/check-deck-fill.mjs
-import { cardShortage, computeDeckLines, importMessage, ownedByNameOf, planConfirmFill } from '../shared/deckFill.mjs';
+import { cardShortage, computeDeckLines, importMessage, ownedByNameOf, planConfirmFill, planConfirmFillDetail } from '../shared/deckFill.mjs';
 import { normName } from '../shared/nameSearch.mjs';
 
 let fail = 0;
@@ -221,6 +221,30 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
   check('やり直し後: 全て新規が再び効く',
     planConfirmFill({ deckId: 'A', decks: reset, deckItems: items, cards: [{ id: 'X#1', count: 4 }] }, true),
     [{ cardId: 'X#1', name: 'カードX', add: 3 }]);
+}
+
+// 11) 「所持未登録○枚」の内訳（planConfirmFillDetail）: 絵柄ごとに need/owned/short と
+// 通常時・全て新規それぞれの追加が分かり、追加0の項目も残る（チェックのオン／オフ差の表示用）
+{
+  const decks = [{ id: 'A', name: 'ドロマー', built: true }];
+  const items = [item('A', 'X#1', 'カードX', 4), item('A', 'Y#1', 'カードY', 3), item('A', 'Z#1', 'カードZ', 2)];
+  const cards = [{ id: 'X#1', count: 1 }, { id: 'Y#1', count: 3 }];
+  const detail = planConfirmFillDetail({ deckId: 'A', decks, deckItems: items, cards });
+  check('内訳: 絵柄ごとの不足と追加', detail, [
+    { cardId: 'X#1', name: 'カードX', need: 4, owned: 1, usedElsewhere: 0, short: 3, addNormal: 3, addAllNew: 4, add: 3 },
+    { cardId: 'Y#1', name: 'カードY', need: 3, owned: 3, usedElsewhere: 0, short: 0, addNormal: 0, addAllNew: 3, add: 0 },
+    { cardId: 'Z#1', name: 'カードZ', need: 2, owned: 0, usedElsewhere: 0, short: 2, addNormal: 2, addAllNew: 2, add: 2 },
+  ]);
+  check('内訳: 合計は確定時計画と一致',
+    detail.reduce((s, p) => s + p.add, 0),
+    planConfirmFill({ deckId: 'A', decks, deckItems: items, cards }).reduce((s, p) => s + p.add, 0));
+  const allNew = planConfirmFillDetail({ deckId: 'A', decks, deckItems: items, cards }, true);
+  check('内訳: 全て新規では add が全枚数になる', allNew.map((p) => p.add), [4, 3, 2]);
+  check('内訳: チェックのオン／オフ差は所持登録済み分',
+    allNew.filter((p) => p.addAllNew !== p.addNormal).map((p) => [p.name, p.addAllNew - p.addNormal]),
+    [['カードX', 1], ['カードY', 3]]);
+  const want = planConfirmFillDetail({ deckId: 'A', decks: [{ id: 'A', name: '構想中', built: false }], deckItems: items, cards }, true);
+  check('内訳: 組みたいデッキは追加0だが不足は見える', want.map((p) => [p.short, p.add]), [[3, 0], [0, 0], [2, 0]]);
 }
 
 // 通知文（貼り付け取り込みは所持を増やさない）

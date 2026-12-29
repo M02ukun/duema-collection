@@ -88,6 +88,33 @@ export function planConfirmFill(data, allNew = false) {
   return out;
 }
 
+/**
+ * 「所持未登録○枚」の内訳。デッキの項目（収録違い）ごとに、
+ * デッキ枚数 need・その絵柄の所持 owned・他デッキ使用 usedElsewhere・絵柄単位の不足 short と、
+ * 通常時（不足分のみ）の追加 addNormal、全て新規登録扱いの追加 addAllNew、
+ * いまの選択（allNew）での追加 add を返す。追加が0の項目も含む
+ * （「全て新規のチェックを外すと何が減るのか」を出すため）。
+ * 組みたいデッキでは add / addNormal / addAllNew はすべて0（不足 short はそのまま見せる）。
+ */
+export function planConfirmFillDetail(data, allNew = false) {
+  const deck = data.decks.find((d) => d.id === data.deckId);
+  const canAllNew = !!deck?.built && !deck.ownedRegistered;
+  const seen = new Set();
+  const out = [];
+  for (const i of data.deckItems) {
+    if (i.deckId !== data.deckId || seen.has(i.cardId)) continue;
+    seen.add(i.cardId);
+    const { need, usedElsewhere, owned, short } = cardShortage(data, i.cardId);
+    const addNormal = deck?.built ? short : 0;
+    const addAllNew = canAllNew ? need : addNormal;
+    out.push({
+      cardId: i.cardId, name: i.name, need, owned, usedElsewhere, short,
+      addNormal, addAllNew, add: allNew && canAllNew ? addAllNew : addNormal,
+    });
+  }
+  return out;
+}
+
 /** 貼り付け結果の通知文。例:「40枚を追加 · 2行は該当なし」 */
 export function importMessage({ added, missCount = 0 }) {
   return `${added}枚を追加${missCount ? ` · ${missCount}行は該当なし` : ''}`;

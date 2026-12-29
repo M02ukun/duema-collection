@@ -5,7 +5,7 @@ import { changeOwnedCount, db, deleteOwnedCard } from '../db';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, type Card, type Civilization } from '../types';
 import { CardForm } from './CardForm';
 import { civBg } from './CostBadge';
-import { cardImageUrl, normName } from '../carddb';
+import { cardImageUrl, normName, type CardDb } from '../carddb';
 import { placeLabel, type Storage } from '../storage';
 import { Places } from './Places';
 import { useSetRelease } from '../setRelease';
@@ -85,9 +85,10 @@ const yen = (n: number) => `¥${n.toLocaleString('ja-JP')}`;
 
 const toggle = <T,>(arr: T[], v: T) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-export function CollectionList({ notify, st, onOpenPlace }: {
+export function CollectionList({ notify, st, cardDb, onOpenPlace }: {
   notify: (m: string) => void;
   st?: Storage;
+  cardDb?: CardDb | null;
   onOpenPlace?: (kind: 'box' | 'deck', id: string) => void;
 }) {
   const cards = useLiveQuery(() => db.cards.toArray(), []);
@@ -192,7 +193,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
   if (editing) {
     return (
       <>
-        <CardForm key={editing.id} initial={{}} editing={editing} onCancel={() => setEditing(null)}
+        <CardForm key={editing.id} initial={{}} editing={editing} cardDb={cardDb} onCancel={() => setEditing(null)}
           onSaved={(m) => { notify(m); setEditing(null); }} />
         {st && <div className="panel"><Places st={st} cardId={editing.id} onOpen={onOpenPlace} /></div>}
         <div className="panel">

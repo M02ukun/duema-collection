@@ -6,8 +6,9 @@ import Dexie from 'dexie';
 import type { Civilization } from './types';
 import { kanaSkeleton, normName, searchByName } from '../shared/nameSearch.mjs';
 import { buildNameIndex, groupCardsByName, nameKey, type NameGroupIndex } from '../shared/nameGroup.mjs';
+import { codeKey, normNo, normSet } from '../shared/cardCode.mjs';
 
-export { normName, nameKey };
+export { normName, nameKey, codeKey, normNo, normSet };
 
 export interface MasterCard {
   /** 公式サイトのカードID（例: dm25sd1-002） */
@@ -43,20 +44,6 @@ export interface CardList {
   products: { value: string; name: string }[];
   cards: MasterCard[];
 }
-
-/** パック記号をそろえる: 大文字化・記号除去・先頭の DM を外す（"DM25SD1" も "25SD1" も "25SD1" に） */
-export function normSet(s: string): string {
-  return s.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^DM(?=[A-Z0-9])/, '');
-}
-/** 番号をそろえる: ㊙ や空白を外し、先頭のゼロを取る */
-export function normNo(s: string): string {
-  return s
-    .toUpperCase()
-    .replace(/[㊙秘\s]/g, '')
-    .replace(/／/g, '/')
-    .replace(/(^|\/)([A-Z]*)0+(\d)/g, '$1$2$3');
-}
-export const codeKey = (set: string, no: string) => `${normSet(set)}#${normNo(no)}`;
 
 // 読み込んだカードリストを端末に保存しておく（オフラインでも使えるように）
 const store = new Dexie('duema-cardlist') as Dexie & { lists: Dexie.Table<{ key: string; data: CardList }, string> };

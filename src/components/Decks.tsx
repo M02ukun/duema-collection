@@ -3,8 +3,8 @@ import { db } from '../db';
 import { type CardDb, type MasterCard } from '../carddb';
 import { importMessage } from '../../shared/deckFill.mjs';
 import {
-  changeDeckItem, confirmDeck, deckLines, deckPendingFillCount, deleteDeck, importDeckText, placeLabel, resolveCard,
-  type DeckLine, type Storage,
+  changeDeckItem, confirmDeck, deckLines, deckPendingFillDetail, deleteDeck, importDeckText, placeLabel, resolveCard,
+  type DeckLine, type PendingFillLine, type Storage,
 } from '../storage';
 import { newId, type Civilization, type Deck } from '../types';
 import { CardThumb } from './AddPanel';
@@ -118,14 +118,26 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
   // 全て新規登録扱いは、組んであるデッキを初めて所持登録するときだけ効く。
   // 所持登録済みのデッキでは二重登録を避けるため不足分のみにする。
   const useAllNew = allNew && deck.built && !deck.ownedRegistered;
-  const pending = deckPendingFillCount(deck.id, st, useAllNew);
+  // 「所持未登録○枚」の内訳（収録違いごと）。追加0の項目も含むので、
+  // 全て新規登録扱いのオン／オフで何が増減するかもここから出せる
+  const fillDetail = useMemo(() => deckPendingFillDetail(deck.id, st, useAllNew), [deck.id, st, useAllNew]);
+  const pendingLines = fillDetail.filter((p) => p.add > 0);
+  const pending = pendingLines.reduce((s, p) => s + p.add, 0);
+  const canAllNew = deck.built && !deck.ownedRegistered;
+  const allNewDiff = fillDetail.filter((p) => p.addAllNew !== p.addNormal);
+  const fillLabel = (p: PendingFillLine) => {
+    const c = resolveCard(p.cardId, cardDb, st, p.name);
+    return `${p.name}${c.set ? `（${c.set}${c.no ? ` ${c.no}` : ''}）` : ''}`;
+  };
 
   /** デッキ登録の確定。不足分を選んだ絵柄で所持に追加し、所持登録済みにする */
   async function registerDeck() {
+    const list = pendingLines.map((p) => `・${fillLabel(p)} +${p.add}枚`).join('\n');
     const msg = pending > 0
-      ? useAllNew
+      ? (useAllNew
         ? `デッキ登録します。全て新規登録扱いで、デッキの${pending}枚すべてを、選んだ絵柄で所持カードに追加します（登録済みの分も差し引きません）。`
-        : `デッキ登録します。不足している${pending}枚を、選んだ絵柄で所持カードに追加します。実物を持っているときだけ使ってください。`
+        : `デッキ登録します。不足している${pending}枚を、選んだ絵柄で所持カードに追加します。実物を持っているときだけ使ってください。`)
+        + `\n\n追加されるカード（絵柄ごと）:\n${list}`
       : 'デッキ登録します（所持への追加はありません）。';
     if (!confirm(msg)) return;
     setBusy(true);
@@ -170,6 +182,54 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
           }} />
           全て新規登録扱い（登録済みの分を差し引かず、デッキの全枚数を所持に追加）
         </label>
+        {deck.built && (pending > 0 || allNewDiff.length > 0) && (
+          <details className="pending-detail" open>
+            <summary>所持に追加される{pending}枚の内訳（{pendingLines.length}種・絵柄ごと）</summary>
+            {pendingLines.length ? (
+              <ul className="pending-list">
+                {pendingLines.map((p) => {
+                  const c = resolveCard(p.cardId, cardDb, st, p.name);
+                  return (
+                    <li key={p.cardId}>
+                      <span className="pending-thumb">
+                        <CardThumb card={c} fallback={<CostBadge cost={c.cost} civs={c.civ as Civilization[]} />} />
+                      </span>
+                      <span className="pending-info">
+                        <span className="name">{fillLabel(p)}</span>
+                        <span className="meta">
+                          デッキに{p.need}枚 · この絵柄の所持{p.owned}枚
+                          {p.usedElsewhere > 0 && ` · 他の組んであるデッキで${p.usedElsewhere}枚使用`}
+                          {` · この絵柄の不足${p.short}枚`}
+                        </span>
+                      </span>
+                      <b className="pending-add">+{p.add}枚</b>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="hint">追加されるカードはありません</p>}
+            {canAllNew && allNewDiff.length > 0 && (
+              <>
+                <p className="hint">
+                  {useAllNew
+                    ? '「全て新規登録扱い」のチェックを外すと、次の分は追加されなくなります（この絵柄を既に所持登録済みのため、差し引かれる分です）。'
+                    : '「全て新規登録扱い」のチェックを入れると、次の分も追加されます（この絵柄を既に所持登録済みのため、いまは差し引かれている分です）。'}
+                </p>
+                <ul className="pending-list diff">
+                  {allNewDiff.map((p) => (
+                    <li key={p.cardId}>
+                      <span className="pending-info">
+                        <span className="name">{fillLabel(p)}</span>
+                        <span className="meta">デッキに{p.need}枚 · この絵柄の所持{p.owned}枚</span>
+                      </span>
+                      <b className="pending-add">{p.addAllNew - p.addNormal > 0 ? `+${p.addAllNew - p.addNormal}` : p.addAllNew - p.addNormal}枚</b>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </details>
+        )}
         {deck.built && deck.ownedRegistered && (
           <p className="hint">
             このデッキは所持登録済みです。再度「デッキ登録」しても不足分だけが追加されます。
@@ -204,7 +264,8 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
         {!lines.length && <p className="hint">カードがありません</p>}
         <ul className="deck-lines">
           {lines.filter((l) => !onlyShort || l.short).map((l) => (
-            <DeckRow key={l.name} line={l} cardDb={cardDb} st={st} onChange={change} onOpenBox={onOpenBox} built={deck.built} />
+            <DeckRow key={l.name} line={l} cardDb={cardDb} st={st} onChange={change} onOpenBox={onOpenBox} built={deck.built}
+              fillByCard={new Map(fillDetail.map((p) => [p.cardId, p]))} />
           ))}
         </ul>
       </section>}
@@ -220,13 +281,15 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
   );
 }
 
-function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built }: {
+function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built, fillByCard }: {
   line: DeckLine;
   cardDb: CardDb | null;
   st: Storage;
   onChange: (m: MasterCard, d: number) => void;
   onOpenBox: (id: string) => void;
   built: boolean;
+  /** 収録違いごとの不足・追加予定（「所持未登録○枚」の内訳と整合させる） */
+  fillByCard: Map<string, PendingFillLine>;
 }) {
   const cards = l.items.map((i) => ({ item: i, card: resolveCard(i.cardId, cardDb, st, i.name) }));
   return (
@@ -250,6 +313,16 @@ function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built }: {
           {l.usedElsewhere.map((u) => ` · ${u.name}で${u.count}`).join('')}
         </span>
         {l.short > 0 ? <b className="short">不足{l.short}</b> : <span className="ok">OK</span>}
+        {cards.map(({ item, card }) => {
+          const p = fillByCard.get(item.cardId);
+          if (!p || (p.short === 0 && p.add === 0)) return null;
+          return (
+            <span key={item.id} className="meta">
+              {card.set ? `${card.set}${card.no ? ` ${card.no}` : ''}の絵柄` : 'この絵柄'}: デッキに{p.need}枚 · 所持{p.owned}枚 · 不足{p.short}枚
+              {built && p.add > 0 && ` · デッキ登録で+${p.add}枚`}
+            </span>
+          );
+        })}
         {!built && l.boxes.length > 0 && (
           <span className="places">
             {l.boxes.map((p) => <button key={p.id} className="chip" onClick={() => onOpenBox(p.id)}>{placeLabel(p)}</button>)}

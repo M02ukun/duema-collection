@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CollectionList } from './components/CollectionList';
 import { AddPanel } from './components/AddPanel';
 import { loadCardDb, type CardDb } from './carddb';
 import { Settings } from './components/Settings';
 import { Boxes } from './components/Boxes';
 import { Decks } from './components/Decks';
-import { useStorage } from './storage';
+import { migrateHashOwnedIds, useStorage } from './storage';
+import { isHashCardId } from '../shared/cardIdMerge.mjs';
 import type { Box } from './types';
 import { initSync } from './sync';
 import { ConflictDialog, SyncBanner } from './components/SyncPanel';
@@ -62,6 +63,17 @@ export default function App() {
   const [toast, setToast] = useState('');
   const [cardDb, setCardDb] = useState<CardDb | null>(null);
   useEffect(() => { loadCardDb().then(setCardDb).catch(() => {}); }, []);
+  // 「セット#番号」形式の旧IDの所持記録を公式IDへ統合する（起動時と、同期取り込みで
+  // 旧形式が再び入ってきたとき。引けないものは残るので、同じ顔ぶれでは繰り返さない）
+  const migrateTried = useRef('');
+  useEffect(() => {
+    if (!cardDb || !st) return;
+    const hashIds = [...st.cards.map((c) => c.id), ...st.boxItems.map((b) => b.cardId), ...st.deckItems.map((d) => d.cardId)]
+      .filter(isHashCardId).sort().join(',');
+    if (!hashIds || hashIds === migrateTried.current) return;
+    migrateTried.current = hashIds;
+    migrateHashOwnedIds(cardDb).catch(() => {});
+  }, [cardDb, st]);
   // Googleドライブ同期（接続していなければ何もしない）
   useEffect(() => { initSync(); }, []);
 
@@ -87,7 +99,7 @@ export default function App() {
       </header>
       <SyncBanner />
       <main>
-        {tab === 'list' && <CollectionList notify={notify} st={st} onOpenPlace={(k, id) => go(k === 'box' ? 'box' : 'deck', id)} />}
+        {tab === 'list' && <CollectionList notify={notify} st={st} cardDb={cardDb} onOpenPlace={(k, id) => go(k === 'box' ? 'box' : 'deck', id)} />}
         {tab === 'add' && <AddPanel cardDb={cardDb} lockedSet={lockedSet} setLockedSet={setLockedSet} notify={notify}
           targetBox={targetBox} onClearTarget={() => setTargetBox(null)} />}
         {tab === 'box' && st && <Boxes cardDb={cardDb} st={st} openId={openBox} setOpenId={(id) => go('box', id)} notify={notify}

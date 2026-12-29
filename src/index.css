@@ -198,6 +198,18 @@ details.manual > .panel { border: 0; padding: 10px 0 0; }
 .deck-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 13px; }
 .deck-info .name { font-weight: 700; font-size: 14px; }
 .deck-info .meta { color: var(--sub); }
+.pending-detail { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
+.pending-detail summary { font-size: 14px; font-weight: 700; cursor: pointer; }
+.pending-list { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pending-list li { display: flex; gap: 10px; align-items: center; }
+.pending-thumb { flex: none; width: 36px; }
+.pending-thumb .thumb { width: 36px; border-radius: 4px; display: block; }
+.pending-thumb .cost { width: 36px; height: 50px; border-radius: 4px; }
+.pending-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 13px; }
+.pending-info .name { font-weight: 700; }
+.pending-info .meta { color: var(--sub); }
+.pending-add { flex: none; color: var(--short); }
+.pending-list.diff .pending-add { color: var(--sub); }
 .places { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chip { font: inherit; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 0; background: var(--accent-soft); color: var(--accent); cursor: pointer; }
 .chip.plain { background: var(--surface); color: var(--sub); cursor: default; }

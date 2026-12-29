@@ -24,7 +24,7 @@ export const CARD_TYPES = [
 ];
 
 export interface Card {
-  /** 収録番号から作るキー（例: "DM24RP1#12/77"）。番号が無い手入力カードは "manual:..." */
+  /** 公式カードID（例: "dm24rp1-012"）。公式リストに無い手入力カードは "manual:..." 等 */
   id: string;
   /** パック記号（例: DM24-RP1） */
   setCode: string;

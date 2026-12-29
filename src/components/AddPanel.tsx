@@ -464,7 +464,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
 
       <details className="panel manual" open={!cardDb || !!manual}>
         <summary>手入力で登録</summary>
-        <CardForm key={manual?.key ?? 0} initial={manual?.values ?? {}} onSaved={notify} lockedSet={lockedSet} onLockChange={setLockedSet} />
+        <CardForm key={manual?.key ?? 0} initial={manual?.values ?? {}} onSaved={notify} cardDb={cardDb} lockedSet={lockedSet} onLockChange={setLockedSet} />
       </details>
     </>
   );

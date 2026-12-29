@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addCard, db, putOwnedCard } from '../db';
-import { cardImageUrl, normName } from '../carddb';
+import { cardImageUrl, normName, normNo, normSet, type CardDb } from '../carddb';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, makeCardId, type Card, type Civilization } from '../types';
 
 export interface FormValues {
@@ -43,12 +43,14 @@ interface Props {
   editing?: Card;
   onSaved: (msg: string) => void;
   onCancel?: () => void;
+  /** 公式カードリスト。パック記号＋番号が公式リストにあれば、所持記録は公式カードIDで作る */
+  cardDb?: CardDb | null;
   /** 固定しているパック記号（同じパックを続けて登録するとき用） */
   lockedSet?: string;
   onLockChange?: (setCode: string) => void;
 }
 
-export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', onLockChange }: Props) {
+export function CardForm({ initial, editing, onSaved, onCancel, cardDb, lockedSet = '', onLockChange }: Props) {
   const [v, setV] = useState<FormValues>({
     ...EMPTY_FORM,
     ...(editing ? cardToForm(editing) : { setCode: lockedSet }),
@@ -61,20 +63,33 @@ export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', 
 
   const set = <K extends keyof FormValues>(k: K, val: FormValues[K]) => setV((p) => ({ ...p, [k]: val }));
 
+  // パック記号＋番号が公式リストにあれば、その公式カード（公式IDで記録する）。
+  // 以前はここで「セット#番号」形式のIDを作ってしまい、デッキ項目の公式IDと
+  // 一致せず絵柄単位の不足計算で未所持扱いになっていた
+  const official = v.setCode.trim() && v.number.trim()
+    ? cardDb?.findByCode(v.setCode, v.number)[0]
+    : undefined;
+
   // パック記号＋番号が登録済みのカードと一致したら、残りの項目を自動で埋める
   useEffect(() => {
     if (editing) return;
-    const id = makeCardId(v.setCode, v.number, '');
-    if (id.startsWith('manual:') || id === autofilledId.current) return;
+    const ids = [official?.id, makeCardId(v.setCode, v.number, '')].filter((x): x is string => !!x && !x.startsWith('manual:'));
+    if (!ids.length || ids.includes(autofilledId.current ?? '')) return;
     let cancelled = false;
-    db.cards.get(id).then((c) => {
-      if (cancelled || !c) return;
-      autofilledId.current = id;
-      setV((p) => ({ ...cardToForm(c), setCode: p.setCode, number: p.number, rarity: c.rarity || p.rarity }));
-      setOwnedCount(c.count);
-    });
+    (async () => {
+      for (const id of ids) {
+        const c = await db.cards.get(id);
+        if (cancelled) return;
+        if (!c) continue;
+        autofilledId.current = id;
+        setV((p) => ({ ...cardToForm(c), setCode: p.setCode, number: p.number, rarity: c.rarity || p.rarity }));
+        setOwnedCount(c.count);
+        return;
+      }
+    })();
     return () => { cancelled = true; };
-  }, [v.setCode, v.number, editing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v.setCode, v.number, editing, official?.id]);
 
   // 番号なしの手入力で、登録済みのカード名を選んだときも自動で埋める。
   // 名前は表記ゆれ（半角/全角・記号）を区別しない（B と Ｂ で別の所持記録ができないように）。
@@ -97,11 +112,17 @@ export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!v.name.trim()) return alertMsg('カード名を入力してください');
-    const id = makeCardId(v.setCode, v.number, v.name);
+    // 所持記録のIDは、公式リストにあれば必ず公式カードIDを使う。
+    // 編集でパック記号・番号を変えていないときは元のIDを保つ
+    // （公式IDの記録を編集しただけで「セット#番号」形式に化けないように）
+    const sameCode = editing
+      && normSet(v.setCode) === normSet(editing.setCode)
+      && normNo(v.number) === normNo(editing.number);
+    const id = official?.id ?? (sameCode ? editing.id : makeCardId(v.setCode, v.number, v.name));
     const base = {
       id,
-      setCode: v.setCode.trim().toUpperCase(),
-      number: v.number.trim().toUpperCase(),
+      setCode: official?.set ?? v.setCode.trim().toUpperCase(),
+      number: official?.no ?? v.number.trim().toUpperCase(),
       name: v.name.trim(),
       cost: toNum(v.cost),
       civilizations: CIVILIZATIONS.filter((c) => v.civilizations.includes(c)),
@@ -110,13 +131,16 @@ export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', 
       power: toNum(v.power),
       rarity: v.rarity.trim().toUpperCase(),
       memo: v.memo,
+      img: official?.img ?? editing?.img,
     };
     if (editing) {
-      if (id !== editing.id && (await db.cards.get(id))) {
-        return alertMsg('同じパック記号・番号のカードがすでにあります');
-      }
+      // 公式IDへ寄せた先に既に記録があれば、枚数を合算して統合する
+      const existing = id !== editing.id ? await db.cards.get(id) : undefined;
       // 所持枚数を0にして保存したら、所持記録ごと消す（箱からも外す）
-      await putOwnedCard({ ...editing, ...base, count: ownedCount }, editing.id);
+      await putOwnedCard(
+        { ...editing, ...base, count: ownedCount + (existing?.count ?? 0) },
+        editing.id,
+      );
       onSaved(ownedCount > 0 ? `「${base.name}」を更新しました` : `「${base.name}」を0枚にしたので、所持から外しました`);
     } else {
       await addCard(base, addCount);

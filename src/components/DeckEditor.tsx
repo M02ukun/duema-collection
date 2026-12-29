@@ -69,7 +69,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
       <section className="panel deck-pane">
         <div className="deck-pane-head">
           <b className={total > 40 ? 'short' : ''}>{total} / 40枚</b>
-          {short > 0 ? <span className="short">不足{short}</span> : pending > 0 ? <span className="short">所持未登録{pending}</span> : total > 0 ? <span className="ok">OK</span> : null}
+          {short > 0 ? <span className="short">不足{short}</span> : pending > 0 ? <span className="short" title="内訳は上の「所持に追加される枚数の内訳」に出ています">所持未登録{pending}（内訳は上）</span> : total > 0 ? <span className="ok">OK</span> : null}
           <span className="hint">タップで減らす</span>
         </div>
         {deckCards.length ? (

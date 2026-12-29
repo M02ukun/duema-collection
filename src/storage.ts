@@ -1,8 +1,9 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
-import { normName, type CardDb, type MasterCard } from './carddb';
+import { codeKey, normName, type CardDb, type MasterCard } from './carddb';
 import { addCard } from './db';
-import { computeDeckLines, ownedByNameOf, planConfirmFill } from '../shared/deckFill.mjs';
+import { computeDeckLines, ownedByNameOf, planConfirmFill, planConfirmFillDetail, type ConfirmFillDetail } from '../shared/deckFill.mjs';
+import { isHashCardId, mergeHashOwned } from '../shared/cardIdMerge.mjs';
 import { CIVILIZATIONS, type Box, type BoxItem, type Card, type Deck, type DeckItem } from './types';
 
 /** 公式カードリストのカードを、所持カードとして1枚追加する */
@@ -27,6 +28,35 @@ export async function addMaster(m: MasterCard, n = 1) {
 }
 
 
+
+/**
+ * 「セット#番号」形式のIDで記録された所持カードを公式カードIDへ統合する。
+ * 手入力フォームが以前、公式リストにあるカードでもその形式で記録していたため、
+ * デッキ項目の公式IDと一致せず絵柄単位の不足計算で未所持扱いになっていた。
+ * 同じ公式IDの記録が既にあれば枚数を合算する。統合した件数を返す（無ければ0で何も書かない）。
+ */
+export async function migrateHashOwnedIds(cardDb: CardDb): Promise<number> {
+  const [cards, boxItems, deckItems] = await Promise.all([
+    db.cards.toArray(), db.boxItems.toArray(), db.deckItems.toArray(),
+  ]);
+  if (![...cards, ...boxItems, ...deckItems].some((r) => isHashCardId('cardId' in r ? r.cardId : r.id))) return 0;
+  const masterByCode = new Map<string, MasterCard>();
+  for (const m of cardDb.list.cards) {
+    const k = codeKey(m.set, m.no);
+    if (!masterByCode.has(k)) masterByCode.set(k, m);
+  }
+  const merged = mergeHashOwned(cards, boxItems, deckItems, masterByCode);
+  if (!merged.merged.length) return 0;
+  await db.transaction('rw', db.cards, db.boxItems, db.deckItems, async () => {
+    await db.cards.clear();
+    await db.cards.bulkPut(merged.cards);
+    await db.boxItems.clear();
+    await db.boxItems.bulkPut(merged.boxItems);
+    await db.deckItems.clear();
+    await db.deckItems.bulkPut(merged.deckItems);
+  });
+  return merged.merged.length;
+}
 
 /** 箱に入れる・出す。入れた枚数が所持枚数を超えたら、所持枚数も増やす（箱に入っている＝持っている） */
 export async function changeBoxItem(boxId: string, card: MasterCard | Card, delta: number, syncOwned = true) {
@@ -199,6 +229,15 @@ export function deckPendingFillCount(deckId: string, st: Storage, allNew = false
 }
 
 /**
+ * 「所持未登録○枚」の内訳。収録違いごとに、デッキ枚数・その絵柄の所持・不足と、
+ * 通常時／全て新規登録扱いそれぞれの追加枚数を返す（追加0の項目も含む）。
+ */
+export type PendingFillLine = ConfirmFillDetail;
+export function deckPendingFillDetail(deckId: string, st: Storage, allNew = false): PendingFillLine[] {
+  return planConfirmFillDetail({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards }, allNew);
+}
+
+/**
  * デッキ登録の確定。組んであるデッキについて、不足分（収録違い単位）を
  * デッキで選んだ絵柄そのものとして所持に追加し、所持登録済み（ownedRegistered）にする。
  * 「組みたい」デッキはまだ実物が無いので何もしない（所持済みにしない）。
@@ -207,6 +246,8 @@ export function deckPendingFillCount(deckId: string, st: Storage, allNew = false
  * 書き込み直後のデータベースから計算し直すので、画面の st が古くても二重に足さない。
  */
 export async function confirmDeck(deckId: string, cardDb: CardDb | null, allNew = false): Promise<number> {
+  // 「セット#番号」形式の旧記録が残っていたら、先に公式IDへ統合してから不足を計算する
+  if (cardDb) await migrateHashOwnedIds(cardDb);
   const st = await loadStorage();
   const deck = st.decks.find((d) => d.id === deckId);
   if (!deck?.built) return 0;
@@ -286,6 +327,12 @@ export function resolveCard(id: string, cardDb: CardDb | null, st: Storage, name
   const m = cardDb?.byId.get(id);
   if (m) return m;
   const c = st.cards.find((x) => x.id === id);
+  // 「セット#番号」形式の旧IDは、公式リストで引ければ公式カードとして扱う
+  if (cardDb && isHashCardId(id)) {
+    const [set, ...rest] = id.split('#');
+    const official = cardDb.findByCode(c?.setCode || set, c?.number || rest.join('#'))[0];
+    if (official) return official;
+  }
   return {
     id, p: '', set: c?.setCode ?? '', no: c?.number ?? '', name: c?.name ?? name, cost: c?.cost ?? null,
     civ: c?.civilizations ?? [], type: c?.type ?? '', race: c?.race ?? '', power: c?.power ?? null, rarity: c?.rarity ?? '', img: c?.img,
