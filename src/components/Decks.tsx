@@ -6,7 +6,7 @@ import {
   changeDeckItem, confirmDeck, deckLines, deckPendingFillDetail, deleteDeck, importDeckText, placeLabel, resolveCard,
   type DeckLine, type PendingFillLine, type Storage,
 } from '../storage';
-import { newId, type Civilization, type Deck } from '../types';
+import { DECK_ZONES, newId, zoneLabel, zoneOf, type Civilization, type Deck, type DeckZone } from '../types';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
 import { DeckEditor } from './DeckEditor';
@@ -46,7 +46,8 @@ export function Decks({ cardDb, st, openId, setOpenId, notify, onOpenBox }: {
         <ul className="place-list">
           {st.decks.map((d) => {
             const lines = deckLines(d, st);
-            const total = lines.reduce((s, l) => s + l.need, 0);
+            const total = st.deckItems.filter((i) => i.deckId === d.id && zoneOf(i) === 'main').reduce((s, i) => s + i.count, 0);
+            const extra = DECK_ZONES.filter((z) => z.id !== 'main').map((z) => ({ z, n: st.deckItems.filter((i) => i.deckId === d.id && zoneOf(i) === z.id).reduce((s, i) => s + i.count, 0) })).filter((x) => x.n > 0);
             const short = lines.reduce((s, l) => s + l.short, 0);
             return (
               <li key={d.id}>
@@ -54,7 +55,7 @@ export function Decks({ cardDb, st, openId, setOpenId, notify, onOpenBox }: {
                   <span className="place-icon"><IconDeck /></span>
                   <span className="place-text">
                     <span className="name">{d.name} <span className={`badge ${d.built ? 'on' : ''}`}>{d.built ? '組んである' : '組みたい'}</span></span>
-                    <span className="hint">{total}/40{short ? <b className="short"> · 不足{short}</b> : total ? ' · そろっている' : ''}</span>
+                    <span className="hint">{total}/40{extra.map((x) => ` · ${x.z.label}${x.n}/${x.z.limit}`).join('')}{short ? <b className="short"> · 不足{short}</b> : total ? ' · そろっている' : ''}</span>
                   </span>
                   <span className="chev"><IconChevron /></span>
                 </button>
@@ -97,8 +98,8 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
    * デッキのカードを増減する。押した瞬間には所持へ入れない
    * （押し間違えても、「デッキ登録」を押す前なら減らして直せる）。
    */
-  async function change(m: { id: string; name: string }, d: number) {
-    await changeDeckItem(deck.id, m, d);
+  async function change(m: { id: string; name: string }, d: number, zone: DeckZone = 'main') {
+    await changeDeckItem(deck.id, m, d, zone);
   }
 
   async function doImport() {
@@ -153,7 +154,12 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
   function copy(s: string, what: string) {
     navigator.clipboard?.writeText(s).then(() => notify(`${what}をコピーしました`), () => notify('コピーできませんでした'));
   }
-  const listText = lines.map((l) => `${l.need} ${l.name}`).join('\n');
+  const listText = DECK_ZONES.map((z) => {
+    const items = st.deckItems.filter((i) => i.deckId === deck.id && zoneOf(i) === z.id);
+    if (!items.length) return '';
+    const body = items.map((i) => `${i.count} ${i.name}`).join('\n');
+    return z.id === 'main' ? body : `【${z.label}】\n${body}`;
+  }).filter(Boolean).join('\n');
   const shortText = lines.filter((l) => l.short).map((l) => `${l.short} ${l.name}`).join('\n');
 
   return (
@@ -198,7 +204,7 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
                       <span className="pending-info">
                         <span className="name">{fillLabel(p)}</span>
                         <span className="meta">
-                          デッキに{p.need}枚 · この絵柄の所持{p.owned}枚
+                          {p.zones.map(zoneLabel).join('・')}に{p.need}枚 · この絵柄の所持{p.owned}枚
                           {p.usedElsewhere > 0 && ` · 他の組んであるデッキで${p.usedElsewhere}枚使用`}
                           {` · この絵柄の不足${p.short}枚`}
                         </span>
@@ -221,7 +227,7 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
                     <li key={p.cardId}>
                       <span className="pending-info">
                         <span className="name">{fillLabel(p)}</span>
-                        <span className="meta">デッキに{p.need}枚 · この絵柄の所持{p.owned}枚</span>
+                        <span className="meta">{p.zones.map(zoneLabel).join('・')}に{p.need}枚 · この絵柄の所持{p.owned}枚</span>
                       </span>
                       <b className="pending-add">{p.addAllNew - p.addNormal > 0 ? `+${p.addAllNew - p.addNormal}` : p.addAllNew - p.addNormal}枚</b>
                     </li>
@@ -286,7 +292,7 @@ function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built, fillByCard }
   line: DeckLine;
   cardDb: CardDb | null;
   st: Storage;
-  onChange: (m: MasterCard, d: number) => void;
+  onChange: (m: MasterCard, d: number, zone: DeckZone) => void;
   onOpenBox: (id: string) => void;
   built: boolean;
   /** 収録違いごとの不足・追加予定（「所持未登録○枚」の内訳と整合させる） */
@@ -300,10 +306,11 @@ function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built, fillByCard }
           <div key={item.id} className="deck-thumb">
             <CardThumb card={card} fallback={<CostBadge cost={card.cost} civs={card.civ as Civilization[]} />} />
             <span className="counter">
-              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1))} aria-label={`${card.name}を1枚減らす`}>−</button>
+              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1, zoneOf(item)))} aria-label={`${card.name}を1枚減らす`}>−</button>
               <b>{item.count}</b>
-              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, 1))} aria-label={`${card.name}を1枚増やす`}>＋</button>
+              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, 1, zoneOf(item)))} aria-label={`${card.name}を1枚増やす`}>＋</button>
             </span>
+            {zoneOf(item) !== 'main' && <span className="badge on">{zoneLabel(zoneOf(item))}</span>}
           </div>
         ))}
       </div>
@@ -319,7 +326,7 @@ function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built, fillByCard }
           if (!p || (p.short === 0 && p.add === 0)) return null;
           return (
             <span key={item.id} className="meta">
-              {card.set ? `${card.set}${card.no ? ` ${card.no}` : ''}の絵柄` : 'この絵柄'}: デッキに{p.need}枚 · 所持{p.owned}枚 · 不足{p.short}枚
+              {card.set ? `${card.set}${card.no ? ` ${card.no}` : ''}の絵柄` : 'この絵柄'}: {p.zones.map(zoneLabel).join('・')}に{p.need}枚 · 所持{p.owned}枚 · 不足{p.short}枚
               {built && p.add > 0 && ` · デッキ登録で+${p.add}枚`}
             </span>
           );

@@ -231,9 +231,9 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
   const cards = [{ id: 'X#1', count: 1 }, { id: 'Y#1', count: 3 }];
   const detail = planConfirmFillDetail({ deckId: 'A', decks, deckItems: items, cards });
   check('内訳: 絵柄ごとの不足と追加', detail, [
-    { cardId: 'X#1', name: 'カードX', need: 4, owned: 1, usedElsewhere: 0, short: 3, addNormal: 3, addAllNew: 4, add: 3 },
-    { cardId: 'Y#1', name: 'カードY', need: 3, owned: 3, usedElsewhere: 0, short: 0, addNormal: 0, addAllNew: 3, add: 0 },
-    { cardId: 'Z#1', name: 'カードZ', need: 2, owned: 0, usedElsewhere: 0, short: 2, addNormal: 2, addAllNew: 2, add: 2 },
+    { cardId: 'X#1', name: 'カードX', zones: ['main'], need: 4, owned: 1, usedElsewhere: 0, short: 3, addNormal: 3, addAllNew: 4, add: 3 },
+    { cardId: 'Y#1', name: 'カードY', zones: ['main'], need: 3, owned: 3, usedElsewhere: 0, short: 0, addNormal: 0, addAllNew: 3, add: 0 },
+    { cardId: 'Z#1', name: 'カードZ', zones: ['main'], need: 2, owned: 0, usedElsewhere: 0, short: 2, addNormal: 2, addAllNew: 2, add: 2 },
   ]);
   check('内訳: 合計は確定時計画と一致',
     detail.reduce((s, p) => s + p.add, 0),
@@ -245,6 +245,32 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
     [['カードX', 1], ['カードY', 3]]);
   const want = planConfirmFillDetail({ deckId: 'A', decks: [{ id: 'A', name: '構想中', built: false }], deckItems: items, cards }, true);
   check('内訳: 組みたいデッキは追加0だが不足は見える', want.map((p) => [p.short, p.add]), [[3, 0], [0, 0], [2, 0]]);
+}
+
+
+// ゾーン（超次元・GR・特殊）込み: 不足計算・内訳・全て新規に含まれる。同じ収録違いが複数ゾーンでも合算
+{
+  const decks = [{ id: 'A', name: 'A', built: true }];
+  const zitem = (cardId, name, count, zone) => ({ id: `A|${zone}|${cardId}`, deckId: 'A', cardId, name, count, zone });
+  const items = [
+    item('A', 'M#1', 'メインのカード', 4),
+    zitem('H#1', 'サイキック', 2, 'hyperspatial'),
+    zitem('G#1', 'GRクリーチャー', 3, 'gr'),
+    zitem('S#1', '零龍', 1, 'special'),
+    zitem('H#1', 'サイキック', 1, 'special'),
+  ];
+  const cards = [{ id: 'M#1', count: 4 }, { id: 'H#1', count: 1 }];
+  check('ゾーン: 確定時計画に超次元・GR・特殊が含まれ、複数ゾーンは合算',
+    planConfirmFill({ deckId: 'A', decks, deckItems: items, cards }),
+    [{ cardId: 'H#1', name: 'サイキック', add: 2 }, { cardId: 'G#1', name: 'GRクリーチャー', add: 3 }, { cardId: 'S#1', name: '零龍', add: 1 }]);
+  check('ゾーン: 全て新規では全ゾーンの全枚数',
+    planConfirmFill({ deckId: 'A', decks, deckItems: items, cards }, true).reduce((s, x) => s + x.add, 0), 11);
+  const detail = planConfirmFillDetail({ deckId: 'A', decks, deckItems: items, cards });
+  check('ゾーン: 内訳にゾーンが出る', detail.map((p) => [p.name, p.zones]),
+    [['メインのカード', ['main']], ['サイキック', ['hyperspatial', 'special']], ['GRクリーチャー', ['gr']], ['零龍', ['special']]]);
+  const lines = computeDeckLines('A', decks, items, ownedByNameOf(cards.map((c) => ({ name: c.id === 'M#1' ? 'メインのカード' : 'サイキック', count: c.count }))));
+  check('ゾーン: 名前単位の不足にも全ゾーンが入る', lines.map((l) => [l.name, l.need, l.short]),
+    [['メインのカード', 4, 0], ['サイキック', 3, 2], ['GRクリーチャー', 3, 3], ['零龍', 1, 1]]);
 }
 
 // 通知文（貼り付け取り込みは所持を増やさない）

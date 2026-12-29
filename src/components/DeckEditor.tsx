@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import { normName, type CardDb, type MasterCard } from '../carddb';
 import { resolveCard, type DeckLine, type Storage } from '../storage';
-import { CIVILIZATIONS, CIV_COLORS, type Civilization, type Deck } from '../types';
+import { CIVILIZATIONS, CIV_COLORS, DECK_ZONES, zoneForType, zoneLabel, zoneOf, type Civilization, type Deck, type DeckZone } from '../types';
 import { CardThumb } from './AddPanel';
 import { CardGroups } from './CardGroups';
 import { CostBadge } from './CostBadge';
@@ -15,7 +15,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
   lines: DeckLine[];
   cardDb: CardDb;
   st: Storage;
-  onChange: (m: MasterCard, d: number) => void;
+  onChange: (m: MasterCard, d: number, zone: DeckZone) => void;
   /** 「デッキ登録」を押すと所持へ追加される枚数（収録違い単位の不足） */
   pending?: number;
 }) {
@@ -24,23 +24,33 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
   const [cost, setCost] = useState('');
   const [onlyOwned, setOnlyOwned] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  /** いま登録している枠（メイン／超次元／GR／特殊）。検索結果の追加先になる */
+  const [zone, setZone] = useState<DeckZone>('main');
+  /** 枠に合うタイプだけに絞る（超次元・GR・特殊では既定オン） */
+  const [zoneOnly, setZoneOnly] = useState(true);
 
   const deckCounts = useMemo(() => {
     const m = new Map<string, number>();
-    for (const i of st.deckItems) if (i.deckId === deck.id) m.set(i.cardId, i.count);
+    for (const i of st.deckItems) if (i.deckId === deck.id && zoneOf(i) === zone) m.set(i.cardId, i.count);
+    return m;
+  }, [st, deck.id, zone]);
+  const zoneTotals = useMemo(() => {
+    const m = new Map<DeckZone, number>();
+    for (const i of st.deckItems) if (i.deckId === deck.id) m.set(zoneOf(i), (m.get(zoneOf(i)) ?? 0) + i.count);
     return m;
   }, [st, deck.id]);
   const countByName = useMemo(() => {
     const m = new Map<string, number>();
-    for (const l of lines) m.set(normName(l.name), l.need);
+    for (const i of st.deckItems) if (i.deckId === deck.id && zoneOf(i) === zone) m.set(normName(i.name), (m.get(normName(i.name)) ?? 0) + i.count);
     return m;
-  }, [lines]);
-  const total = lines.reduce((s, l) => s + l.need, 0);
+  }, [st, deck.id, zone]);
+  const total = zoneTotals.get(zone) ?? 0;
+  const limit = DECK_ZONES.find((z) => z.id === zone)?.limit ?? 40;
   const short = lines.reduce((s, l) => s + l.short, 0);
 
   // デッキの中身（コスト順）。イラストごとに1枚ずつ並べる
-  const deckCards = useMemo(() => lines.flatMap((l) => l.items.map((it) => ({ line: l, item: it, card: resolveCard(it.cardId, cardDb, st, it.name) })))
-    .sort((a, b) => (a.card.cost ?? 99) - (b.card.cost ?? 99) || a.card.name.localeCompare(b.card.name, 'ja')), [lines, cardDb, st]);
+  const deckCards = useMemo(() => lines.flatMap((l) => l.items.filter((it) => zoneOf(it) === zone).map((it) => ({ line: l, item: it, card: resolveCard(it.cardId, cardDb, st, it.name) })))
+    .sort((a, b) => (a.card.cost ?? 99) - (b.card.cost ?? 99) || a.card.name.localeCompare(b.card.name, 'ja')), [lines, cardDb, st, zone]);
 
   // 探す。名前が空でも、文明やコストを選べば一覧が出る。同じ名前は1枚にまとめる
   const results = useMemo(() => {
@@ -56,6 +66,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
       if (civs.length && !civs.every((x) => c.civ.includes(x))) continue;
       if (cost !== '' && (cost === '10' ? (c.cost ?? -1) < 10 : c.cost !== Number(cost))) continue;
       if (onlyOwned && !(st.ownedByName.get(k) ?? 0)) continue;
+      if (zoneOnly && zoneForType(c.type) !== zone) continue;
       seen.add(k);
       // 持っているイラストがあればそれを代表にする
       const own = cardDb.sameName(c.name).filter((x) => (st.owned.get(x.id) ?? 0) > 0).sort((a, b) => (st.owned.get(b.id) ?? 0) - (st.owned.get(a.id) ?? 0))[0];
@@ -63,13 +74,21 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
       if (out.length >= 90) break;
     }
     return out;
-  }, [q, civs, cost, onlyOwned, cardDb, st]);
+  }, [q, civs, cost, onlyOwned, cardDb, st, zone, zoneOnly]);
 
   return (
     <>
       <section className="panel deck-pane">
+        <div className="seg wide" role="tablist" aria-label="登録する枠">
+          {DECK_ZONES.map((z) => (
+            <button key={z.id} role="tab" aria-selected={zone === z.id} className={zone === z.id ? 'on' : ''}
+              onClick={() => setZone(z.id)}>
+              {z.label} {zoneTotals.get(z.id) ?? 0}/{z.limit}
+            </button>
+          ))}
+        </div>
         <div className="deck-pane-head">
-          <b className={total > 40 ? 'short' : ''}>{total} / 40枚</b>
+          <b className={total > limit ? 'short' : ''}>{zoneLabel(zone)} {total} / {limit}枚{total > limit ? '（上限超過）' : ''}</b>
           {short > 0 ? <span className="short">不足{short}</span> : pending > 0 ? <span className="short" title="内訳は上の「所持に追加される枚数の内訳」に出ています">所持未登録{pending}（内訳は上）</span> : total > 0 ? <span className="ok">OK</span> : null}
           <span className="hint">タップで減らす</span>
         </div>
@@ -78,7 +97,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
             {deckCards.map(({ line, item, card }) => {
               const lacking = line.short > 0;
               return (
-                <button key={item.id} className={`deck-cell ${lacking ? 'lacking' : ''}`} onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1))}
+                <button key={item.id} className={`deck-cell ${lacking ? 'lacking' : ''}`} onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1, zone))}
                   title={`${card.name}（${card.set} ${card.no}）を1枚減らす`}>
                   <CardThumb card={card} fallback={<CostBadge cost={card.cost} civs={card.civ as Civilization[]} />} />
                   <span className="grid-count">×{item.count}</span>
@@ -103,6 +122,8 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
           ))}
         </div>
         <label className="check"><input type="checkbox" checked={onlyOwned} onChange={(e) => setOnlyOwned(e.target.checked)} /> 持っているカードだけ</label>
+        <label className="check"><input type="checkbox" checked={zoneOnly} onChange={(e) => setZoneOnly(e.target.checked)} /> {zoneLabel(zone)}に入るタイプだけ</label>
+        <p className="hint">タップしたカードは「{zoneLabel(zone)}」枠に入ります。超次元・GR・特殊（零龍・ドルマゲドン等）は上の枠を切り替えて登録してください。</p>
                 <div className="pick-grid">
           {results.map((m) => {
             const inDeck = countByName.get(normName(m.name)) ?? 0;
@@ -111,7 +132,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
             return (
               <Fragment key={m.id}>
               <div className={`pick-cell ${inDeck ? 'in-deck' : ''}`}>
-                <button className="pick-card" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, 1))} title={`${m.name}をデッキに1枚追加`}>
+                <button className="pick-card" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, 1, zone))} title={`${m.name}をデッキに1枚追加`}>
                   <CardThumb card={m} fallback={<CostBadge cost={m.cost} civs={m.civ as Civilization[]} />} />
                   {inDeck > 0 && <span className="grid-count">×{inDeck}</span>}
                 </button>
@@ -123,7 +144,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
               </div>
               {expanded === m.name && (
                 <div className="pick-variants">
-                  <CardGroups groups={cardDb.groupByName([m])} cardDb={cardDb} owned={st.owned} counts={deckCounts} countLabel="デッキに" onChange={onChange} />
+                  <CardGroups groups={cardDb.groupByName([m])} cardDb={cardDb} owned={st.owned} counts={deckCounts} countLabel="デッキに" onChange={(mm, d) => onChange(mm, d, zone)} />
                 </div>
               )}
               </Fragment>

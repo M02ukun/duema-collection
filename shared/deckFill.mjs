@@ -77,13 +77,18 @@ export function planConfirmFill(data, allNew = false) {
   const deck = data.decks.find((d) => d.id === data.deckId);
   if (!deck?.built) return [];
   const useAllNew = allNew && !deck.ownedRegistered;
-  const seen = new Set();
-  const out = [];
+  // 同じ収録違いが複数ゾーン（メイン／超次元／GR）に入っていても、所持追加は合算して1件にする
+  const byCard = new Map();
   for (const i of data.deckItems) {
-    if (i.deckId !== data.deckId || seen.has(i.cardId)) continue;
-    seen.add(i.cardId);
-    const add = useAllNew ? i.count : cardShortage(data, i.cardId).short;
-    if (add > 0) out.push({ cardId: i.cardId, name: i.name, add });
+    if (i.deckId !== data.deckId) continue;
+    const e = byCard.get(i.cardId) ?? { cardId: i.cardId, name: i.name, count: 0 };
+    e.count += i.count;
+    byCard.set(i.cardId, e);
+  }
+  const out = [];
+  for (const e of byCard.values()) {
+    const add = useAllNew ? e.count : cardShortage(data, e.cardId).short;
+    if (add > 0) out.push({ cardId: e.cardId, name: e.name, add });
   }
   return out;
 }
@@ -99,16 +104,22 @@ export function planConfirmFill(data, allNew = false) {
 export function planConfirmFillDetail(data, allNew = false) {
   const deck = data.decks.find((d) => d.id === data.deckId);
   const canAllNew = !!deck?.built && !deck.ownedRegistered;
-  const seen = new Set();
-  const out = [];
+  // 同じ収録違いが複数ゾーンに入っていても1行にまとめ、入っているゾーンを zones に出す
+  const byCard = new Map();
   for (const i of data.deckItems) {
-    if (i.deckId !== data.deckId || seen.has(i.cardId)) continue;
-    seen.add(i.cardId);
-    const { need, usedElsewhere, owned, short } = cardShortage(data, i.cardId);
+    if (i.deckId !== data.deckId) continue;
+    const e = byCard.get(i.cardId) ?? { cardId: i.cardId, name: i.name, zones: [] };
+    const z = i.zone ?? 'main';
+    if (!e.zones.includes(z)) e.zones.push(z);
+    byCard.set(i.cardId, e);
+  }
+  const out = [];
+  for (const e of byCard.values()) {
+    const { need, usedElsewhere, owned, short } = cardShortage(data, e.cardId);
     const addNormal = deck?.built ? short : 0;
     const addAllNew = canAllNew ? need : addNormal;
     out.push({
-      cardId: i.cardId, name: i.name, need, owned, usedElsewhere, short,
+      cardId: e.cardId, name: e.name, zones: e.zones, need, owned, usedElsewhere, short,
       addNormal, addAllNew, add: allNew && canAllNew ? addAllNew : addNormal,
     });
   }

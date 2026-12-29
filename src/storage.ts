@@ -4,7 +4,7 @@ import { codeKey, normName, type CardDb, type MasterCard } from './carddb';
 import { addCard } from './db';
 import { computeDeckLines, ownedByNameOf, planConfirmFill, planConfirmFillDetail, type ConfirmFillDetail } from '../shared/deckFill.mjs';
 import { isHashCardId, mergeHashOwned } from '../shared/cardIdMerge.mjs';
-import { CIVILIZATIONS, type Box, type BoxItem, type Card, type Deck, type DeckItem } from './types';
+import { CIVILIZATIONS, zoneForType, type Box, type BoxItem, type Card, type Deck, type DeckItem, type DeckZone } from './types';
 
 /** 公式カードリストのカードを、所持カードとして1枚追加する */
 export async function addMaster(m: MasterCard, n = 1) {
@@ -80,12 +80,13 @@ export async function changeBoxItem(boxId: string, card: MasterCard | Card, delt
   return next;
 }
 
-export async function changeDeckItem(deckId: string, card: { id: string; name: string }, delta: number) {
-  const id = `${deckId}|${card.id}`;
+export async function changeDeckItem(deckId: string, card: { id: string; name: string }, delta: number, zone: DeckZone = 'main') {
+  // main は旧データと同じID形式。超次元・GR・特殊はゾーン込みのIDにして、同じカードを別枠にも入れられるようにする
+  const id = zone === 'main' ? `${deckId}|${card.id}` : `${deckId}|${zone}|${card.id}`;
   const cur = (await db.deckItems.get(id))?.count ?? 0;
   const next = Math.max(0, cur + delta);
   if (next === 0) await db.deckItems.delete(id);
-  else await db.deckItems.put({ id, deckId, cardId: card.id, name: card.name, count: next });
+  else await db.deckItems.put({ id, deckId, cardId: card.id, name: card.name, count: next, zone });
   await db.decks.update(deckId, { updatedAt: Date.now() });
   return next;
 }
@@ -294,14 +295,16 @@ export async function importDeckText(deckId: string, text: string, cardDb: CardD
   for (const r of parseDeckText(text)) {
     const c = pickCardByName(r.name, cardDb, st);
     if (!c) { unmatched.push(`${r.count} ${r.name}`); continue; }
+    // 超次元・GR・特殊（零龍・ドルマゲドン等）はタイプで自動振り分けする
+    const zone = zoneForType(resolveCard(c.id, cardDb, st, c.name).type);
     // 持っている収録違いが複数あれば、持っている枚数に合わせて振り分ける
     const n = normName(c.name);
     let left = r.count;
     for (const o of st.cards.filter((x) => normName(x.name) === n && x.count > 0).sort((a, b) => b.count - a.count)) {
       const k = Math.min(left, o.count);
-      if (k > 0) { await changeDeckItem(deckId, o, k); left -= k; }
+      if (k > 0) { await changeDeckItem(deckId, o, k, zone); left -= k; }
     }
-    if (left > 0) await changeDeckItem(deckId, c, left);
+    if (left > 0) await changeDeckItem(deckId, c, left, zone);
     added += r.count;
   }
   return { added, unmatched };

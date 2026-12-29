@@ -94,13 +94,38 @@ export interface Deck {
   updatedAt: number;
 }
 
-/** デッキに入れるカードと枚数。id は `${deckId}|${cardId}`。同名カードはイラスト違いでも同じカードとして数える */
+/** デッキの置き場所。main=メインデッキ、hyperspatial=超次元ゾーン、gr=GRゾーン */
+export type DeckZone = 'main' | 'hyperspatial' | 'gr' | 'special';
+export const DECK_ZONES: { id: DeckZone; label: string; limit: number }[] = [
+  { id: 'main', label: 'メイン', limit: 40 },
+  { id: 'hyperspatial', label: '超次元', limit: 8 },
+  { id: 'gr', label: 'GR', limit: 12 },
+  { id: 'special', label: '特殊', limit: 1 },
+];
+export const zoneLabel = (z: DeckZone) => DECK_ZONES.find((x) => x.id === z)?.label ?? z;
+
+/**
+ * デッキに入れるカードと枚数。id は main なら `${deckId}|${cardId}`（旧データと同じ）、
+ * 超次元・GR は `${deckId}|${zone}|${cardId}`。同名カードはイラスト違いでも同じカードとして数える。
+ * zone が無い旧データは main として扱う。
+ */
 export interface DeckItem {
   id: string;
   deckId: string;
   cardId: string;
   name: string;
   count: number;
+  zone?: DeckZone;
+}
+export const zoneOf = (i: DeckItem): DeckZone => i.zone ?? 'main';
+
+/** カードタイプから入るゾーンを推定する（サイキック・ドラグハート等は超次元、GRクリーチャーはGR） */
+export function zoneForType(type: string): DeckZone {
+  // 零龍・ドルマゲドン（最終禁断）等はデッキに添える特殊カード
+  if (/零龍|最終禁断|禁断クリーチャー/.test(type)) return 'special';
+  if (/GRクリーチャー/.test(type)) return 'gr';
+  if (/サイキック|ドラグハート|キング・セル|デュエルメイト/.test(type)) return 'hyperspatial';
+  return 'main';
 }
 
 export function newId(): string {

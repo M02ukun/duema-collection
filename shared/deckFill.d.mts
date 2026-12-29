@@ -1,5 +1,5 @@
 export interface FillDeck { id: string; name: string; built: boolean; ownedRegistered?: boolean }
-export interface FillDeckItem { deckId: string; cardId: string; name: string; count: number }
+export interface FillDeckItem { deckId: string; cardId: string; name: string; count: number; zone?: 'main' | 'hyperspatial' | 'gr' | 'special' }
 
 export interface ComputedDeckLine<I extends FillDeckItem> {
   /** normName した名前 */
@@ -37,6 +37,8 @@ export declare function planConfirmFill(
 export interface ConfirmFillDetail {
   cardId: string;
   name: string;
+  /** 入っているゾーン（main／hyperspatial／gr。旧データは main） */
+  zones: ('main' | 'hyperspatial' | 'gr' | 'special')[];
   /** このデッキでのその収録違いの枚数 */
   need: number;
   /** その収録違いの所持枚数 */
