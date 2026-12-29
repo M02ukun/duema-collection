@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { addCard, db, putOwnedCard } from '../db';
-import { cardImageUrl } from '../carddb';
+import { cardImageUrl, normName } from '../carddb';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, makeCardId, type Card, type Civilization } from '../types';
 
 export interface FormValues {
@@ -76,10 +76,14 @@ export function CardForm({ initial, editing, onSaved, onCancel, lockedSet = '', 
     return () => { cancelled = true; };
   }, [v.setCode, v.number, editing]);
 
-  // 番号なしの手入力で、登録済みのカード名を選んだときも自動で埋める
+  // 番号なしの手入力で、登録済みのカード名を選んだときも自動で埋める。
+  // 名前は表記ゆれ（半角/全角・記号）を区別しない（B と Ｂ で別の所持記録ができないように）。
+  // 完全一致の記録があればそれを優先する
   async function onNameBlur() {
     if (editing || v.setCode || v.number || !v.name) return;
-    const c = await db.cards.where('name').equals(v.name).first();
+    const n = normName(v.name);
+    const c = (await db.cards.where('name').equals(v.name).first())
+      ?? (n ? await db.cards.filter((x) => normName(x.name) === n).first() : undefined);
     if (c) {
       setV(cardToForm(c));
       setOwnedCount(c.count);

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { normSet, type CardDb, type MasterCard } from '../carddb';
+import { nameKey, normSet, type CardDb, type MasterCard } from '../carddb';
 import { warpCard } from '../cardDetect';
 import { detectCards, portraitOrders } from '../multiDetect';
 import { identifyByIllustViews, judge, type IdentifyResult, type Verdict } from '../identify';
@@ -11,7 +11,7 @@ import type { Civilization } from '../types';
 interface Item {
   photo: string;
   res: IdentifyResult | null;
-  /** 候補のカード名（上から順） */
+  /** 候補のカード名（上から順。同名グループの代表の表記で、表記ゆれの刷は1つにまとめる） */
   names: string[];
   pick: MasterCard | null;
   on: boolean;
@@ -39,6 +39,7 @@ const AI_INSET = 0.03;
  * 1. パックを固定しているなら、そのパックの刷り
  * 2. AIの候補に入っている刷りのうち、いちばん上（イラストがいちばん近い刷り）
  * 3. どちらもなければ、その名前の最初の刷り（cardDb.sameName の先頭＝新しい刷り）
+ * 名前は表記ゆれ（半角/全角など）を区別しない（nameKey で比べる）
  */
 function representative(cardDb: CardDb, name: string, res: IdentifyResult | null, lockedSet: string): MasterCard | null {
   const same = cardDb.sameName(name);
@@ -46,7 +47,8 @@ function representative(cardDb: CardDb, name: string, res: IdentifyResult | null
     const inSet = same.find((c) => normSet(c.set) === normSet(lockedSet));
     if (inSet) return inSet;
   }
-  return res?.ranked.find((x) => x.card.name === name)?.card ?? same[0] ?? null;
+  const k = nameKey(name);
+  return res?.ranked.find((x) => nameKey(x.card.name) === k)?.card ?? same[0] ?? null;
 }
 
 /** 机に並べた複数のカードを1枚の写真から判別して、まとめて登録する */
@@ -86,7 +88,7 @@ export function MultiPanel({ cardDb, nameIndex, lockedSet, onRegister, notify }:
         const { res: r, viewIndex } = await identifyByIllustViews(views[i], { cardDb, aiInset: AI_INSET, nameIndex });
         list[i] = { ...list[i], photo: views[i][viewIndex].toDataURL('image/jpeg', 0.6) };
         if (!r) continue;
-        const names = [...new Set(r.ranked.map((x) => x.card.name))].slice(0, 6);
+        const names = [...new Set(r.ranked.map((x) => cardDb.displayName(x.card.name)))].slice(0, 6);
         const pick = names.length ? representative(cardDb, names[0], r, lockedSet) : null;
         const verdict = judge(r);
         list[i] = { ...list[i], res: r, names, pick, on: !!pick && verdict === 'sure', verdict, printFixed: !!pick && cardDb.sameName(pick.name).length <= 1 };
@@ -133,7 +135,7 @@ export function MultiPanel({ cardDb, nameIndex, lockedSet, onRegister, notify }:
         <div className="multi-body">
           {!x.res ? <span className="hint">待機中</span> : !x.pick ? <span className="hint">判別できませんでした</span> : (
             <>
-              <select value={x.pick.name} onChange={(e) => {
+              <select value={cardDb.displayName(x.pick.name)} onChange={(e) => {
                 const pick = representative(cardDb, e.target.value, x.res, lockedSet);
                 update(i, { pick, on: !!pick, printFixed: !!pick && cardDb.sameName(pick.name).length <= 1 });
               }}>
@@ -142,7 +144,7 @@ export function MultiPanel({ cardDb, nameIndex, lockedSet, onRegister, notify }:
               {x.verdict === 'check' && <span className="multi-warn">要確認（候補が合っているか確かめてください）</span>}
               {x.verdict === 'notCard' && <span className="multi-warn">デュエマのカードではないかも</span>}
               {same.length > 1 && !x.printFixed && (
-                <span className="hint">刷は未確定（イラストがいちばん近い刷で登録します。違えば下から選んでください）</span>
+                <span className="hint">収録は未確定（イラストがいちばん近い収録で登録します。違えば下から選んでください）</span>
               )}
               {same.length > 1 && (
                 <div className="multi-ills">
@@ -177,7 +179,7 @@ export function MultiPanel({ cardDb, nameIndex, lockedSet, onRegister, notify }:
           <input type="file" accept="image/*" onChange={onPhoto} hidden disabled={!!busy} />
         </label>
       </div>
-      <p className="hint">イラストと色の配置で高速に判別します（番号は読まないので、刷は未確定になります）</p>
+      <p className="hint">イラストと色の配置で高速に判別します（番号は読まないので、収録は未確定になります）</p>
       {busy && <p className="progress-line"><span className="spinner" />{busy}</p>}
       {error && <p className="error">{error}</p>}
       {items.length > 0 && (

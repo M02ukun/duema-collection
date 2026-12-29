@@ -225,7 +225,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
     <div className="prints-panel">
       <div className="prints-head">
         <b>{e.rep.name}</b>
-        <span>{e.prints.length}種類の刷 / 計{e.total}枚</span>
+        <span>収録違い{e.prints.length}種 / 計{e.total}枚</span>
         {prices && <span className="price-line">{priceText(e)}</span>}
         <button className="btn small" onClick={() => setOpenGroup(null)}>閉じる</button>
       </div>
@@ -362,11 +362,11 @@ export function CollectionList({ notify, st, onOpenPlace }: {
             </select>
           )}
           <span className="view-toggle" role="group" aria-label="同じカードの表示">
-            <button className={!grouped ? 'on' : ''} onClick={() => { set('grouped', false); setOpenGroup(null); }}>刷ごと</button>
+            <button className={!grouped ? 'on' : ''} onClick={() => { set('grouped', false); setOpenGroup(null); }}>収録違いごと</button>
             <button className={grouped ? 'on' : ''} onClick={() => set('grouped', true)}>同名まとめ</button>
           </span>
           <span className="summary">
-            {totalKinds}種{grouped && totalPrints !== totalKinds ? `（${totalPrints}刷）` : ''} / {totalCount}枚
+            {totalKinds}種{grouped && totalPrints !== totalKinds ? `（収録違い${totalPrints}種）` : ''} / {totalCount}枚
           </span>
         </div>
         {prices && assetAll && (
@@ -387,7 +387,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
             <p className="hint">
               {prices.source || '出典不明'}（{prices.date || '日付不明'} 調査）をもとにした目安です。
               {prices.note && <><br />{prices.note}</>}
-              <br />価格はカード名ごとで、刷違い・別イラストも同じ価格として計算しています。価格が「-」のカードは未調査で、総額には入っていません。
+              <br />価格はカード名ごとで、収録違い・別イラストも同じ価格として計算しています。価格が「-」のカードは未調査で、総額には入っていません。
             </p>
           </details>
         )}
@@ -420,7 +420,7 @@ export function CollectionList({ notify, st, onOpenPlace }: {
                   <span className="grid-fallback" style={{ background: civBg(c.civilizations) }}>
                     <b>{c.cost ?? '-'}</b><span>{c.name}</span>
                   </span>
-                  {multi && <span className="grid-prints">{e.prints.length}刷</span>}
+                  {multi && <span className="grid-prints">収録{e.prints.length}種</span>}
                   {prices && (
                     <span className={unit == null ? 'grid-price none' : 'grid-price'}
                       aria-label={unit == null ? '価格未調査' : `1枚あたり${unit}円`}>{unit == null ? '¥ -' : yen(unit)}</span>
@@ -450,14 +450,14 @@ export function CollectionList({ notify, st, onOpenPlace }: {
                     {[c.civilizations.join('/') || '文明未設定', c.type, c.race, c.power != null ? `${c.power}` : '', multi ? '' : c.rarity].filter(Boolean).join('・')}
                   </span>
                   {multi ? (
-                    <span className="code">{e.prints.length}種類の刷: {e.prints.map((p) => [p.setCode, p.rarity].filter(Boolean).join(' ') || '番号なし').join('、')}</span>
+                    <span className="code">収録違い{e.prints.length}種: {e.prints.map((p) => [p.setCode, p.rarity].filter(Boolean).join(' ') || '番号なし').join('、')}</span>
                   ) : (c.setCode || c.number) && <span className="code">{c.setCode} {c.number}</span>}
                   {places.length > 0 && <span className="code">{places.map(placeLabel).join('　')}</span>}
                   {prices && <span className={entryPrice(e, prices).unit == null ? 'price-line none' : 'price-line'}>{priceText(e)}</span>}
                 </span>
               </button>
               {multi ? (
-                <button className="group-total" onClick={() => tapEntry(e)} aria-label={open ? '刷の内訳を閉じる' : '刷の内訳を開く'}>
+                <button className="group-total" onClick={() => tapEntry(e)} aria-label={open ? '収録違いの内訳を閉じる' : '収録違いの内訳を開く'}>
                   <b>{e.total}</b><span>{open ? '▲' : '▼'}</span>
                 </button>
               ) : (

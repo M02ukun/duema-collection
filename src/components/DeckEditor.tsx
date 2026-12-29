@@ -47,12 +47,13 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange }: {
     const seen = new Set<string>();
     const out: MasterCard[] = [];
     for (const c of base) {
-      if (seen.has(c.name)) continue;
+      // 同じ名前は表記ゆれ（半角/全角など）も含めて1枚にまとめる
+      const k = normName(c.name);
+      if (seen.has(k)) continue;
       if (civs.length && !civs.every((x) => c.civ.includes(x))) continue;
       if (cost !== '' && (cost === '10' ? (c.cost ?? -1) < 10 : c.cost !== Number(cost))) continue;
-      const k = normName(c.name);
       if (onlyOwned && !(st.ownedByName.get(k) ?? 0)) continue;
-      seen.add(c.name);
+      seen.add(k);
       // 持っているイラストがあればそれを代表にする
       const own = cardDb.sameName(c.name).filter((x) => (st.owned.get(x.id) ?? 0) > 0).sort((a, b) => (st.owned.get(b.id) ?? 0) - (st.owned.get(a.id) ?? 0))[0];
       out.push(own ?? c);

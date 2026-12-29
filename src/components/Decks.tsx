@@ -92,11 +92,15 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
     const n = normName(name);
     const ownedCards = st.cards.filter((c) => normName(c.name) === n && c.count > 0).sort((a, b) => b.count - a.count);
     if (ownedCards[0]) return ownedCards[0];
-    const official = cardDb?.nameOfNorm.get(n);
-    if (official) return cardDb!.sameName(official)[0];
-    // ツインパクトの片面の名前だけ書かれている場合
-    const half = cardDb && [...cardDb.byName.keys()].find((k) => k.split(' / ').some((p) => normName(p) === n));
-    if (half) return cardDb!.sameName(half)[0];
+    if (!cardDb) return null;
+    // sameName は表記ゆれ（半角/全角など）を吸収して引く
+    const official = cardDb.sameName(name)[0];
+    if (official) return official;
+    // ツインパクトの片面の名前だけ書かれている場合。
+    // byName のキーは正規化済みで「 / 」が消えているので、刷の名前（どの表記でも）を面ごとに分けて比べる
+    for (const same of cardDb.byName.values()) {
+      if (same.some((c) => c.name.includes(' / ') && c.name.split(' / ').some((p) => normName(p) === n))) return same[0];
+    }
     return null;
   }
 

@@ -5,8 +5,9 @@
 import Dexie from 'dexie';
 import type { Civilization } from './types';
 import { kanaSkeleton, normName, searchByName } from '../shared/nameSearch.mjs';
+import { buildNameIndex, groupCardsByName, nameKey, type NameGroupIndex } from '../shared/nameGroup.mjs';
 
-export { normName };
+export { normName, nameKey };
 
 export interface MasterCard {
   /** 公式サイトのカードID（例: dm25sd1-002） */
@@ -68,11 +69,16 @@ export class CardDb {
   readonly productName = new Map<string, string>();
   private readonly names: string[];
   private readonly skeletons: string[];
-  /** 同じ名前のカード（再録・別イラスト）をまとめたもの */
-  readonly byName = new Map<string, MasterCard[]>();
+  /**
+   * 同じ名前のカード（再録・別イラスト）をまとめたもの。
+   * キーは名前の文字列そのものではなく nameKey（＝normName。半角/全角・記号のゆれを無くした名前）。
+   * 表示用の名前は displayName / nameOfNorm で引く（shared/nameGroup.mjs）
+   */
+  readonly byName: Map<string, MasterCard[]>;
   readonly byId = new Map<string, MasterCard>();
-  /** 表記ゆれを無くした名前 → 正式な名前 */
-  readonly nameOfNorm = new Map<string, string>();
+  /** 表記ゆれを無くした名前（nameKey）→ 代表の表記（刷数のいちばん多い表記。同数なら新しい刷の表記） */
+  readonly nameOfNorm: Map<string, string>;
+  private readonly nameIndex: NameGroupIndex<MasterCard>;
 
   constructor(list: CardList) {
     this.list = list;
@@ -86,37 +92,31 @@ export class CardDb {
     this.sets = [...new Set(list.cards.map((c) => normSet(c.set)))];
     this.names = list.cards.map((c) => normName(c.name));
     this.skeletons = this.names.map(kanaSkeleton);
-    for (const c of list.cards) {
-      this.byId.set(c.id, c);
-      if (!this.nameOfNorm.has(normName(c.name))) this.nameOfNorm.set(normName(c.name), c.name);
-      const arr = this.byName.get(c.name);
-      if (arr) arr.push(c);
-      else this.byName.set(c.name, [c]);
-    }
-  }
-
-  /** 同じ名前のカード（再録・別イラスト）。新しいものから並べる */
-  sameName(name: string): MasterCard[] {
-    return this.byName.get(name) ?? [];
+    for (const c of list.cards) this.byId.set(c.id, c);
+    this.nameIndex = buildNameIndex(list.cards);
+    this.byName = this.nameIndex.byKey;
+    this.nameOfNorm = this.nameIndex.displayOf;
   }
 
   /**
-   * カードを名前ごとにまとめ、それぞれに同名の別イラストを全部くっつける。
-   * first に入っているカードは、そのグループの先頭に並べる。
+   * 同じ名前のカード（再録・別イラスト）。新しいものから並べる。
+   * name はどの表記でもよい（大邪眼B・ロマノフ でも 大邪眼Ｂ・ロマノフ でも同じ6枚が返る）
+   */
+  sameName(name: string): MasterCard[] {
+    return this.byName.get(nameKey(name)) ?? [];
+  }
+
+  /** 同名グループの代表の表記（リストに無い名前はそのまま返す） */
+  displayName(name: string): string {
+    return this.nameOfNorm.get(nameKey(name)) ?? name;
+  }
+
+  /**
+   * カードを名前ごとにまとめ、それぞれに同名の別イラスト（表記ゆれの刷も含む）を全部くっつける。
+   * first に入っているカードは、そのグループの先頭に並べる。グループの name は代表の表記。
    */
   groupByName(cards: MasterCard[], maxGroups = 30): { name: string; cards: MasterCard[]; first: Set<string> }[] {
-    const groups = new Map<string, { name: string; cards: MasterCard[]; first: Set<string> }>();
-    for (const c of cards) {
-      let g = groups.get(c.name);
-      if (!g) {
-        if (groups.size >= maxGroups) continue;
-        g = { name: c.name, cards: [], first: new Set() };
-        groups.set(c.name, g);
-      }
-      if (!g.first.has(c.id)) { g.first.add(c.id); g.cards.push(c); }
-    }
-    for (const g of groups.values()) for (const c of this.sameName(g.name)) if (!g.first.has(c.id)) g.cards.push(c);
-    return [...groups.values()];
+    return groupCardsByName(this.nameIndex, cards, maxGroups);
   }
 
   get size() {

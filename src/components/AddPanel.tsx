@@ -405,7 +405,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
           {query && !results.length && <p className="hint">該当するカードがありません。漢字の一部や、空白で区切った断片でも探せます</p>}
           {results.length > 0 && (
             <>
-              <p className="hint">↑↓で候補を選ぶと←→で刷を選べます。Enterで登録し、検索欄に戻ります</p>
+              <p className="hint">↑↓で候補を選ぶと←→で収録違いを選べます。Enterで登録し、検索欄に戻ります</p>
               <CardGroups groups={resultGroups} cardDb={cardDb} owned={owned} onChange={changeFromSearch}
                 highlight={/^[A-Za-z0-9-]{3,10}(\s|$)/.test(query.trim())}
                 selectedId={selCard?.id} followSelected={kbdActive} />

@@ -96,11 +96,13 @@ export function searchByName(cards, names, skeletons, query, limit = 200) {
     if (score >= 0) scored.push({ i, score });
   }
   scored.sort((a, b) => b.score - a.score || names[a.i].length - names[b.i].length || a.i - b.i);
+  // 代表の重複除去は正規化済みの名前で行う（大邪眼B・ロマノフ / 大邪眼Ｂ・ロマノフ のような
+  // 表記ゆれの刷が、別々の代表として並ばないように。shared/nameGroup.mjs のまとめ方と同じ）
   const seenNames = new Set();
   const representatives = [];
   const rest = [];
   for (const { i } of scored) {
-    const name = cards[i].name;
+    const name = names[i] || cards[i].name;
     if (seenNames.has(name)) rest.push(cards[i]);
     else { seenNames.add(name); representatives.push(cards[i]); }
   }

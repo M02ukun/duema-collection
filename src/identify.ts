@@ -4,7 +4,7 @@
  * 別の名前のカードとはっきり差がついていればそこで決める（文字の読み取りを省いて速くする）。
  * 決め手がないときだけ、名前の文字・イラストの色の配置・AIの特徴・コストと文明を合わせて順位をつける。
  */
-import type { CardDb, MasterCard } from './carddb';
+import { nameKey, type CardDb, type MasterCard } from './carddb';
 import { cropCard, recognizeCardByName, recognizeNameBand, type NameIndex, type NameRecResult } from './namerec';
 import { recognizeCode } from './ocr';
 import { loadFeatures, matchImage } from './imagerec';
@@ -93,7 +93,7 @@ export function judge(r: IdentifyResult): Verdict {
   if (r.fast) return 'sure';
   // イラストだけの判別では、名前・コストの裏づけがないので、AIの差だけで決めた sure（fast）以外は要確認
   if (r.illustOnly) return 'check';
-  const aiAgrees = r.aiName === pick.name;
+  const aiAgrees = r.aiName != null && nameKey(r.aiName) === nameKey(pick.name);
   // 読み取ったコストが合う（+0.5）。文明が少しずれていても 0.4 は残る。コストが読めない・合わないと届かない
   const costCivOk = !!r.costCiv && costCivScore(r.costCiv, pick) >= 0.4;
   // 名前がはっきり読めて（一致度 0.8 以上）、AIの1位かコストのどちらかが同じカードを推す
@@ -153,9 +153,11 @@ export async function identifyCard(card: HTMLCanvasElement, o: {
   const topSim = em?.top[0]?.sim ?? 0;
   const aiTop = em?.top.length ? cardDb.byId.get(em.top[0].id) : undefined;
   // 別の名前でいちばん似ているカード。上位がすべて同じ名前なら、上位の最下位より似ていることはないのでそれで見積もる
-  const aiOther = em?.top.find((t) => cardDb.byId.get(t.id)?.name !== aiTop?.name) ?? em?.top[em.top.length - 1];
+  // （表記ゆれの刷（大邪眼B / Ｂ・ロマノフ など）は同じ名前として扱う）
+  const aiTopKey = aiTop ? nameKey(aiTop.name) : null;
+  const aiOther = em?.top.find((t) => { const c = cardDb.byId.get(t.id); return !c || nameKey(c.name) !== aiTopKey; }) ?? em?.top[em.top.length - 1];
   const margin = aiOther ? topSim - aiOther.sim : 0;
-  const aiName = aiTop?.name ?? null;
+  const aiName = aiTop ? cardDb.displayName(aiTop.name) : null;
   // AIの似ている度合いは、どのカードでもそれなりに高く出るので、いちばん似ているカードとの差で見る
   const aiOf = (id: string) => (em ? Math.max(0, Math.min(1, 1 - (topSim - em.simOf(id)) / 0.12)) : 0);
 
@@ -230,15 +232,15 @@ export async function identifyCard(card: HTMLCanvasElement, o: {
     .sort((a, b) => b.score - a.score)
     .slice(0, 12);
   // 候補1位の名前を、名前の読み取りがどれくらい推していたか
-  const pickName = ranked[0]?.card.name;
-  const nameScore = Math.max(0, ...r.candidates.filter((c) => c.cards.some((x) => x.name === pickName)).map((c) => c.score));
+  const pickKey = ranked[0] ? nameKey(ranked[0].card.name) : null;
+  const nameScore = Math.max(0, ...r.candidates.filter((c) => c.cards.some((x) => nameKey(x.name) === pickKey)).map((c) => c.score));
   return { ...r, exact, ranked, costCiv: cc, topSim, margin, aiName, fast: false, nameScore };
 }
 
 /**
  * まとめ撮り用の判別。AI（DINO）の照合と色の配置の照合を合わせ、迷ったときだけ
  * グレースケール化したAIの照合とカード名の帯の読み取り（最大2回）を足す。
- * 番号・コストの文字は読まないので、どの刷りかは決まらない（呼び出し側で「刷は未確定」と表示する）。
+ * 番号・コストの文字は読まないので、どの刷りかは決まらない（呼び出し側で「収録は未確定」と表示する）。
  * 点数付けの根拠は shared/illustJudge.mjs の combineIllustScores。
  * 色の配置は刷りごとの公式画像と比べるため、同じ名前の中ではイラスト・枠が近い刷りが上に来やすい
  * （刷りの選択UIの初期選択が当たりやすくなる）
@@ -260,10 +262,12 @@ async function illustBase(card: HTMLCanvasElement, cardDb: CardDb, aiInset: numb
     matchEmbed(crops).catch((e) => { console.warn(e); return null; }),
     loadFeatures().catch(() => null),
   ]);
-  const s = summarizeTop(em?.top ?? [], (id) => cardDb.byId.get(id)?.name);
+  // 名前は同名グループの代表の表記で比べる（表記ゆれの刷を「別の名前」と数えて差を小さく見積もらないように）
+  const nameOf = (id: string) => { const c = cardDb.byId.get(id); return c && cardDb.displayName(c.name); };
+  const s = summarizeTop(em?.top ?? [], nameOf);
   // 色の配置は6通りのずらしで照合する（18通りでも実写真20枚では1位は同じだった）
   const fm = fs ? matchImage(card, fs, 24, true) : null;
-  const f = summarizeTop(fm?.top ?? [], (id) => cardDb.byId.get(id)?.name);
+  const f = summarizeTop(fm?.top ?? [], nameOf);
   const fingerTop = fm?.top[0]?.sim ?? 0;
   return { card, em, fm, s, f, fingerTop, orientScore: fingerTop > 0 ? fingerTop : s.topSim };
 }
@@ -299,9 +303,13 @@ async function illustFinish(base: IllustBase, cardDb: CardDb, nameIndex?: NameIn
   }
   const aiSimOf = (id: string) => Math.max(em?.simOf(id) ?? 0, gray?.simOf(id) ?? 0);
   const fpSimOf = (id: string) => fm?.simOf(id) ?? 0;
-  const nameScoreOf = (name: string) => Math.max(0, ...nameCands
-    .filter((c) => c.cards.some((x) => x.name === name || x.name.split(' / ')[0] === name.split(' / ')[0]))
-    .map((c) => c.score));
+  const nameScoreOf = (name: string) => {
+    const k = nameKey(name);
+    const k0 = nameKey(name.split(' / ')[0]);
+    return Math.max(0, ...nameCands
+      .filter((c) => c.cards.some((x) => nameKey(x.name) === k || nameKey(x.name.split(' / ')[0]) === k0))
+      .map((c) => c.score));
+  };
 
   // 候補はAI・色の配置・グレースケールAIの上位と、名前の読み取りの上位3件（刷りは色の配置が近い順に4つまで）
   const ids = new Set<string>();
@@ -316,14 +324,15 @@ async function illustFinish(base: IllustBase, cardDb: CardDb, nameIndex?: NameIn
   const ranked = combined.slice(0, 12)
     .map((x) => ({ card: cardDb.byId.get(x.id)!, score: x.score }))
     .filter((x) => !!x.card);
-  const pickName = ranked[0]?.card.name ?? null;
+  // s.aiName・f.aiName と比べるので、同名グループの代表の表記にそろえる
+  const pickName = ranked[0] ? cardDb.displayName(ranked[0].card.name) : null;
   const nameScore = pickName ? nameScoreOf(pickName) : null;
   // 自動チェックは、従来のAIの条件を満たして1位が変わっていないときか、
   // 色の配置がはっきり決まっていて1位がそれと一致するときか、名前がはっきり読めて1位と一致するとき
   const sure = !!pickName && (
     (illustVerdict({ aiName: s.aiName, topSim: s.topSim, margin: s.margin }) === 'sure' && pickName === s.aiName)
     || (fingerTop >= 0.75 && fingerMargin >= 0.15 && pickName === f.aiName)
-    || ((nameScore ?? 0) >= 0.85 && pickName === nameCands[0]?.cards[0]?.name)
+    || ((nameScore ?? 0) >= 0.85 && !!nameCands[0]?.cards[0] && nameKey(pickName) === nameKey(nameCands[0].cards[0].name))
   );
   console.debug('identifyByIllust', {
     name: pickName, aiName: s.aiName, topSim: +s.topSim.toFixed(3), margin: +s.margin.toFixed(3),

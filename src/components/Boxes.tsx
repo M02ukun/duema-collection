@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { db } from '../db';
-import type { CardDb, MasterCard } from '../carddb';
+import { nameKey, type CardDb, type MasterCard } from '../carddb';
 import { changeBoxItem, deleteBox, resolveCard, type Storage } from '../storage';
 import { newId, type Box } from '../types';
 import { CardGroups, type Group } from './CardGroups';
@@ -96,9 +96,11 @@ function BoxDetail({ box, cardDb, st, onBack, notify, onRegisterInto }: {
     const g = new Map<string, Group>();
     for (const it of [...items].sort((a, b) => a.name.localeCompare(b.name, 'ja'))) {
       const c = resolveCard(it.cardId, cardDb, st, it.name);
-      const x = g.get(c.name) ?? { name: c.name, cards: [], first: new Set<string>() };
+      // 表記ゆれ（半角/全角など）の刷も同じ名前としてまとめる
+      const k = nameKey(c.name);
+      const x = g.get(k) ?? { name: cardDb ? cardDb.displayName(c.name) : c.name, cards: [], first: new Set<string>() };
       x.cards.push(c);
-      g.set(c.name, x);
+      g.set(k, x);
     }
     return [...g.values()];
   }, [items, cardDb, st]);

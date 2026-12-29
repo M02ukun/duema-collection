@@ -1,9 +1,11 @@
-// 名前検索（shared/nameSearch.mjs）の検証。実データ public/data/cards.json で引けるか確かめる。
+// 名前検索（shared/nameSearch.mjs）と同名グループ化（shared/nameGroup.mjs）の検証。
+// 実データ public/data/cards.json で引けるか、表記ゆれの刷が1グループにまとまるか確かめる。
 // 使い方: node scripts/check-name-search.mjs
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { kanaSkeleton, normName, searchByName } from '../shared/nameSearch.mjs';
+import { buildNameIndex, groupCardsByName, nameKey } from '../shared/nameGroup.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const list = JSON.parse(readFileSync(join(root, 'public', 'data', 'cards.json'), 'utf8'));
@@ -43,6 +45,68 @@ const dragonNames = new Set(search('ドラゴン').map((c) => c.name));
 check('刷で埋まらない「ドラゴン」', dragonNames.size >= 30, `${dragonNames.size}種`);
 // 当たらない入力は空
 check('該当なし', search('存在しないカード名xyz').length === 0);
+
+// ---- 同名グループ化（CardDb.byName / sameName / groupByName の核） ----
+const index = buildNameIndex(cards);
+// アプリの CardDb.groupByName と同じ呼び方
+const groupByName = (hits, maxGroups = 30) => groupCardsByName(index, hits, maxGroups);
+const sameName = (name) => index.byKey.get(nameKey(name)) ?? [];
+
+// ユーザー報告: 「Bロマノフ」で DMC66 の 大邪眼B・ロマノフ（半角B）が全角Ｂの刷と別グループになり出てこなかった
+{
+  const groups = groupByName(search('Bロマノフ'));
+  const romanov = groups.filter((g) => g.cards.some((c) => normName(c.name) === normName('大邪眼B・ロマノフ')));
+  const sets = romanov.flatMap((g) => g.cards.map((c) => c.set));
+  const want = ['DMC66', 'DM34', 'DMPCD03', 'DMX14', 'DMX12', 'DMD25'];
+  check('「Bロマノフ」→ 大邪眼B/Ｂ・ロマノフが1グループ', romanov.length === 1, `${romanov.length}グループ: ${romanov.map((g) => g.name).join(' / ')}`);
+  check('そのグループに全刷（DMC66・DM34・DMPCD03・DMX14・DMX12・DMD25）', want.every((x) => sets.includes(x)) && sets.length === want.length, sets.join(' '));
+  check('半角B・全角Ｂどちらの表記でも sameName が同じ6枚', sameName('大邪眼B・ロマノフ').length === 6 && sameName('大邪眼Ｂ・ロマノフ').length === 6);
+  // 代表の表記は刷数の多い全角Ｂ（4刷）
+  check('代表の表記は刷数の多い「大邪眼Ｂ・ロマノフ」', romanov[0]?.name === '大邪眼Ｂ・ロマノフ', romanov[0]?.name);
+}
+
+// 表記ゆれ（normName が同じで表記が違う名前）をすべて洗い出し、どれも1グループにまとまるか
+{
+  const spellings = new Map();
+  for (const c of cards) {
+    const k = normName(c.name);
+    if (!spellings.has(k)) spellings.set(k, new Set());
+    spellings.get(k).add(c.name);
+  }
+  const variants = [...spellings].filter(([, s]) => s.size > 1);
+  const variantNames = variants.reduce((n, [, s]) => n + s.size, 0);
+  const variantCards = cards.filter((c) => spellings.get(normName(c.name)).size > 1).length;
+  console.log(`  表記ゆれ: ${variants.length}組・${variantNames}表記・${variantCards}枚`);
+  check('表記ゆれの組が見つかる（2026-12-29 時点 65組・130表記・243枚）', variants.length >= 65, `${variants.length}組`);
+  let bad = [];
+  for (const [k, s] of variants) {
+    const all = cards.filter((c) => normName(c.name) === k);
+    const ids = new Set(all.map((c) => c.id));
+    for (const name of s) {
+      // どの表記の刷から引いても、同名の全刷（表記違いも含む）が1グループに入る
+      const one = all.find((c) => c.name === name);
+      const gs = groupByName([one]);
+      const ok = gs.length === 1 && gs[0].cards.length === ids.size && gs[0].cards.every((c) => ids.has(c.id))
+        && sameName(name).length === ids.size;
+      if (!ok) bad.push(`${name}（${gs.map((g) => g.cards.length).join(',')}/${ids.size}）`);
+    }
+    // 全刷をまとめて渡しても1グループ
+    const gAll = groupByName(all);
+    if (gAll.length !== 1) bad.push(`${[...s].join(' / ')}: ${gAll.length}グループ`);
+    // 検索結果の代表（各名前の先頭）に、同じカードの表記違いが2つ並ばない
+    const hits = search([...s][0], 600);
+    const seen = new Set();
+    let reps = 0;
+    for (const c of hits) { const n = normName(c.name); if (!seen.has(n)) { seen.add(n); reps++; } }
+    const firstK = hits.slice(0, reps).map((c) => normName(c.name));
+    if (new Set(firstK).size !== reps) bad.push(`${[...s].join(' / ')}: 検索の代表が重複`);
+  }
+  check(`表記ゆれ ${variants.length}組すべてが1グループ・代表の重複なし`, bad.length === 0, bad.slice(0, 5).join(' ; '));
+  // 表記ゆれの無い名前も含め、全カードで「normName が同じ ⇔ 同じグループ」
+  const keyCount = new Set(cards.map((c) => normName(c.name))).size;
+  check('全カードで normName が同じ名前は同一グループ', index.byKey.size === keyCount && [...index.byKey].every(([k, cs]) => cs.every((c) => normName(c.name) === k)),
+    `${index.byKey.size}グループ / normName ${keyCount}種`);
+}
 
 if (failed) {
   console.log(`\n${failed}件失敗`);
