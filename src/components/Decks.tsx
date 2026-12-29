@@ -80,6 +80,10 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
   const [unmatched, setUnmatched] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [onlyShort, setOnlyShort] = useState(false);
+  /** 全て新規登録扱い: 確定時に既存所持分を差し引かず、デッキの全枚数を所持へ追加する */
+  const [allNew, setAllNew] = useState(() => {
+    try { return localStorage.getItem('deckAllNew') === '1'; } catch { return false; }
+  });
   const lines = useMemo(() => deckLines(deck, st).sort((a, b) => {
     const ca = resolveCard(a.items[0].cardId, cardDb, st, a.name).cost ?? 99;
     const cb = resolveCard(b.items[0].cardId, cardDb, st, b.name).cost ?? 99;
@@ -109,18 +113,23 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
     }
   }
 
-  // 確定したら所持へ追加される枚数（収録違い単位の不足。名前単位の不足 short とは別に数える）
-  const pending = deckPendingFillCount(deck.id, st);
+  // 確定したら所持へ追加される枚数（収録違い単位の不足。名前単位の不足 short とは別に数える）。
+  // 全て新規登録扱いは、まだ登録していない（組みたい）デッキの確定時だけ効く。
+  // 組んであるデッキで全枚数を足すと二重登録になるため、その場合は不足分のみにする。
+  const useAllNew = allNew && !deck.built;
+  const pending = deckPendingFillCount(deck.id, st, useAllNew);
 
   /** デッキ登録の確定。不足分を選んだ絵柄で所持に追加し、「組んである」にする */
   async function registerDeck() {
     const msg = pending > 0
-      ? `デッキ登録します。不足している${pending}枚を、選んだ絵柄で所持カードに追加します。実物を持っているときだけ使ってください。`
+      ? useAllNew
+        ? `デッキ登録します。全て新規登録扱いで、デッキの${pending}枚すべてを、選んだ絵柄で所持カードに追加します（登録済みの分も差し引きません）。`
+        : `デッキ登録します。不足している${pending}枚を、選んだ絵柄で所持カードに追加します。実物を持っているときだけ使ってください。`
       : 'デッキ登録します（所持への追加はありません）。';
     if (!confirm(msg)) return;
     setBusy(true);
     try {
-      const n = await confirmDeck(deck.id, cardDb);
+      const n = await confirmDeck(deck.id, cardDb, useAllNew);
       notify(n ? `デッキを登録し、所持に${n}枚追加しました` : 'デッキを登録しました');
     } finally {
       setBusy(false);
@@ -151,7 +160,15 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
             {deck.built && pending === 0 ? 'デッキ登録済み' : pending > 0 ? `デッキ登録（所持に${pending}枚追加）` : 'デッキ登録'}
           </button>
         </div>
-        {pending > 0 && <p className="hint">カードを選んだ時点では所持に入りません。最後に「デッキ登録」を押すと、不足分{pending}枚が選んだ絵柄で所持に入ります。</p>}
+        {pending > 0 && <p className="hint">カードを選んだ時点では所持に入りません。最後に「デッキ登録」を押すと、{useAllNew ? `デッキの${pending}枚すべて` : `不足分${pending}枚`}が選んだ絵柄で所持に入ります。</p>}
+        <label className="check">
+          <input type="checkbox" checked={allNew} onChange={(e) => {
+            setAllNew(e.target.checked);
+            try { localStorage.setItem('deckAllNew', e.target.checked ? '1' : '0'); } catch { /* 保存できなくても動作には影響しない */ }
+          }} />
+          全て新規登録扱い（登録済みの分を差し引かず、デッキの全枚数を所持に追加）
+        </label>
+        {allNew && deck.built && <p className="hint">組んであるデッキでは二重登録を避けるため、不足分のみ追加されます。全て新規扱いにしたい場合は「組みたい」に戻してからデッキ登録してください。</p>}
         {importing && (
           <div className="stack">
             <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)}

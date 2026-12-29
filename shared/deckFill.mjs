@@ -66,15 +66,18 @@ export function cardShortage({ deckId, decks, deckItems, cards }, cardId) {
  * 不足は収録違い（cardId）単位（cardShortage）で、デッキで選んだ絵柄そのものに追加する。
  * 同名の別絵柄を持っていても、選んだ絵柄が足りなければその絵柄を足す。
  * data は確定時点の { deckId, decks, deckItems, cards }
+ * allNew=true（全て新規登録扱い）のときは、既存所持分を差し引かず、
+ * デッキに入れた枚数分すべてを追加する。ストレージ分だけ登録済みで、
+ * デッキの中身は未登録の実物、という場合に使う。
  */
-export function planConfirmFill(data) {
+export function planConfirmFill(data, allNew = false) {
   const seen = new Set();
   const out = [];
   for (const i of data.deckItems) {
     if (i.deckId !== data.deckId || seen.has(i.cardId)) continue;
     seen.add(i.cardId);
-    const { short } = cardShortage(data, i.cardId);
-    if (short > 0) out.push({ cardId: i.cardId, name: i.name, add: short });
+    const add = allNew ? i.count : cardShortage(data, i.cardId).short;
+    if (add > 0) out.push({ cardId: i.cardId, name: i.name, add });
   }
   return out;
 }

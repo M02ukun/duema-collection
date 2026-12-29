@@ -32,5 +32,6 @@ export declare function cardShortage(
 ): { need: number; usedElsewhere: number; owned: number; short: number };
 export declare function planConfirmFill(
   data: ConfirmFillData,
+  allNew?: boolean,
 ): { cardId: string; name: string; add: number }[];
 export declare function importMessage(r: { added: number; missCount?: number }): string;

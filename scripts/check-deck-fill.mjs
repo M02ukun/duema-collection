@@ -164,6 +164,32 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
   check('所持の壊れた枚数は0扱い', cardShortage(data([item('A', 'X#9', 'カードX', 2)], [{ id: 'X#9', count: NaN }]), 'X#9').short, 2);
 }
 
+// 8b) 全て新規登録扱い（allNew）: 既存所持分を差し引かず、デッキの全枚数を追加する。
+// ストレージ分だけ登録済みで、デッキの中身は未登録の実物、という場合用
+{
+  const decks = [{ id: 'A', name: '新デッキ', built: false }, { id: 'B', name: '赤単', built: true }];
+  const data = (deckItems, cards) => ({ deckId: 'A', decks, deckItems, cards });
+  // ユーザーの例: ストレージに1枚登録済み、デッキに3枚 → 通常は2枚だけ新規、全て新規なら3枚
+  const ex = data([item('A', 'X#1', 'カードX', 3)], [{ id: 'X#1', count: 1 }]);
+  check('通常: 所持1・デッキ3 → 新規は2枚', planConfirmFill(ex), [{ cardId: 'X#1', name: 'カードX', add: 2 }]);
+  check('全て新規: 所持1・デッキ3 → 3枚すべて追加', planConfirmFill(ex, true), [{ cardId: 'X#1', name: 'カードX', add: 3 }]);
+  // 所持が十分でも全枚数追加される
+  check('全て新規: 所持5・デッキ3 → 3枚追加',
+    planConfirmFill(data([item('A', 'X#1', 'カードX', 3)], [{ id: 'X#1', count: 5 }]), true),
+    [{ cardId: 'X#1', name: 'カードX', add: 3 }]);
+  // 複数カード・絵柄ごと。ほかのデッキの項目は含めない
+  check('全て新規: 絵柄ごとに全枚数、他デッキは含めない',
+    planConfirmFill(data(
+      [item('A', 'X#1', 'カードX', 2), item('A', 'X#9', 'カードX', 2), item('A', 'Y#1', 'カードY', 4), item('B', 'Z#1', 'カードZ', 4)],
+      [{ id: 'X#1', count: 2 }, { id: 'Y#1', count: 4 }]), true),
+    [{ cardId: 'X#1', name: 'カードX', add: 2 }, { cardId: 'X#9', name: 'カードX', add: 2 }, { cardId: 'Y#1', name: 'カードY', add: 4 }]);
+  // 確定前に押し間違いを直せば、その分は追加されない（全て新規でも確定時点の項目だけ）
+  check('全て新規でも確定前に取り消せば追加なし', planConfirmFill(data([], [{ id: 'X#1', count: 1 }]), true), []);
+  check('全て新規でも確定前に1枚へ修正すれば1枚だけ',
+    planConfirmFill(data([item('A', 'X#1', 'カードX', 1)], [{ id: 'X#1', count: 1 }]), true),
+    [{ cardId: 'X#1', name: 'カードX', add: 1 }]);
+}
+
 // 9) 組みたいデッキでも不足は見える（確定するまでは所持へ入らない。計算は同じ）
 {
   const lines = computeDeckLines('C', [{ id: 'C', name: '構想中', built: false }], [item('C', 'X#9', 'カードX', 4)], new Map());

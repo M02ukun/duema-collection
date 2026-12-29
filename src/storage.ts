@@ -193,22 +193,23 @@ export function deckLines(deck: Deck, st: Storage): DeckLine[] {
  * 「デッキ登録」を押した時点で所持へ追加される枚数（収録違い単位の不足の合計）。
  * カードを選んだ瞬間には所持へ入れないので、確定前なら押し間違いを直せる。
  */
-export function deckPendingFillCount(deckId: string, st: Storage): number {
-  return planConfirmFill({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards })
+export function deckPendingFillCount(deckId: string, st: Storage, allNew = false): number {
+  return planConfirmFill({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards }, allNew)
     .reduce((sum, p) => sum + p.add, 0);
 }
 
 /**
  * デッキ登録の確定。不足分（収録違い単位）を、デッキで選んだ絵柄そのものとして所持に追加し、
- * デッキを「組んである」にする。追加した枚数を返す。
+ * デッキを「組んである」にする。allNew のときは既存所持分を差し引かず全枚数を追加する。
+ * 追加した枚数を返す。
  * 書き込み直後のデータベースから計算し直すので、画面の st が古くても二重に足さない。
  */
-export async function confirmDeck(deckId: string, cardDb: CardDb | null): Promise<number> {
+export async function confirmDeck(deckId: string, cardDb: CardDb | null, allNew = false): Promise<number> {
   const st = await loadStorage();
   const deck = st.decks.find((d) => d.id === deckId);
   if (!deck) return 0;
   let added = 0;
-  for (const p of planConfirmFill({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards })) {
+  for (const p of planConfirmFill({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards }, allNew)) {
     const own = st.cards.find((c) => c.id === p.cardId);
     const m = cardDb?.byId.get(p.cardId);
     if (m) await addMaster(m, p.add);
