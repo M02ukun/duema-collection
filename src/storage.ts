@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { normName, type CardDb, type MasterCard } from './carddb';
 import { addCard } from './db';
-import { computeDeckLines, ownedByNameOf, planFill } from '../shared/deckFill.mjs';
+import { computeDeckLines, ownedByNameOf, planFill, planPickFill } from '../shared/deckFill.mjs';
 import { CIVILIZATIONS, type Box, type BoxItem, type Card, type Deck, type DeckItem } from './types';
 
 /** 公式カードリストのカードを、所持カードとして1枚追加する */
@@ -189,18 +189,22 @@ export function deckLines(deck: Deck, st: Storage): DeckLine[] {
   }));
 }
 
+type FillPlan = { cardId: string; name: string; add: number }[];
+
 /**
  * デッキの不足分を所持に追加する（組んであるデッキ＝実物を持っている前提）。
  * 不足は deckLines の short と同じ考え方（ほかの組んであるデッキで使っている分を差し引く）。
- * 追加先はデッキ項目の収録違い（いちばん枚数の多いもの）。onlyKeys で対象の名前（normName）を絞れる。
- * 追加した枚数を返す
+ * plan で追加先と枚数を決める（行と書き込み直後の st を受け取る）。既定は planFill（名前ごとに、いちばん枚数の多い収録違いへ）。
+ * 書き込み直後のデータベースから計算し直すので、画面の st が古くても二重に足さない。追加した枚数を返す
  */
-export async function fillDeckShortage(deckId: string, cardDb: CardDb | null, onlyKeys?: Set<string>): Promise<number> {
+export async function fillDeckShortage(
+  deckId: string, cardDb: CardDb | null, plan: (lines: DeckLine[], st: Storage) => FillPlan = (lines) => planFill(lines),
+): Promise<number> {
   const st = await loadStorage();
   const deck = st.decks.find((d) => d.id === deckId);
   if (!deck) return 0;
   let added = 0;
-  for (const p of planFill(deckLines(deck, st), onlyKeys)) {
+  for (const p of plan(deckLines(deck, st), st)) {
     const own = st.cards.find((c) => c.id === p.cardId);
     const m = cardDb?.byId.get(p.cardId);
     if (m) await addMaster(m, p.add);
@@ -212,6 +216,18 @@ export async function fillDeckShortage(deckId: string, cardDb: CardDb | null, on
     added += p.add;
   }
   return added;
+}
+
+/**
+ * デッキのカードを増減する。組んであるデッキに入れた（delta > 0）とき、選んだ収録違い（cardId）の所持が足りなければ、
+ * 足りない分（最大 delta 枚）をその収録違いとして所持に追加する。同名の別絵柄の所持では埋めない。減らしても所持は減らさない。
+ * 所持に追加した枚数を返す
+ */
+export async function changeDeckItemAutoFill(deck: Deck, card: { id: string; name: string }, delta: number, cardDb: CardDb | null): Promise<number> {
+  await changeDeckItem(deck.id, card, delta);
+  if (!deck.built || delta <= 0) return 0;
+  return fillDeckShortage(deck.id, cardDb, (_lines, st) =>
+    planPickFill({ deckId: deck.id, decks: st.decks, deckItems: st.deckItems, cards: st.cards }, card, delta));
 }
 
 /** 名前からカードを選ぶ。持っている収録違いがあればそれ（枚数の多い順）、無ければ公式リストの代表 */
@@ -232,19 +248,17 @@ export function pickCardByName(name: string, cardDb: CardDb | null, st: Storage)
 }
 
 /**
- * 貼り付けたデッキリストをデッキに入れる。fillOwned なら、入れた名前の不足分を所持に追加する。
+ * 貼り付けたデッキリストをデッキに入れる。所持は増やさない（収録違いが分からないため。不足はデッキ画面に残る）。
  * 見つからなかった行は「枚数 名前」の形で unmatched に返す（黙って落とさない）
  */
-export async function importDeckText(deckId: string, text: string, cardDb: CardDb | null, st: Storage, fillOwned: boolean) {
+export async function importDeckText(deckId: string, text: string, cardDb: CardDb | null, st: Storage) {
   const unmatched: string[] = [];
-  const keys = new Set<string>();
   let added = 0;
   for (const r of parseDeckText(text)) {
     const c = pickCardByName(r.name, cardDb, st);
     if (!c) { unmatched.push(`${r.count} ${r.name}`); continue; }
     // 持っている収録違いが複数あれば、持っている枚数に合わせて振り分ける
     const n = normName(c.name);
-    keys.add(n);
     let left = r.count;
     for (const o of st.cards.filter((x) => normName(x.name) === n && x.count > 0).sort((a, b) => b.count - a.count)) {
       const k = Math.min(left, o.count);
@@ -253,8 +267,7 @@ export async function importDeckText(deckId: string, text: string, cardDb: CardD
     if (left > 0) await changeDeckItem(deckId, c, left);
     added += r.count;
   }
-  const ownedAdded = fillOwned && keys.size ? await fillDeckShortage(deckId, cardDb, keys) : 0;
-  return { added, ownedAdded, unmatched };
+  return { added, unmatched };
 }
 
 /** 「4 ボルシャック・ドラゴン」「ボルシャック・ドラゴン ×4」のような行を読む */

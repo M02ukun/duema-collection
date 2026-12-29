@@ -283,7 +283,6 @@ details[open].manual > summary::after, details[open].fold > summary::after { tra
 
 /* 入力＋ボタンの1行フォーム */
 form.panel.row { flex-direction: row; flex-wrap: nowrap; align-items: center; }
-.row.nowrap { flex-wrap: nowrap; }
 .error ul { margin: 4px 0 0; padding-left: 1.2em; }
 .row > .grow { flex: 1 1 auto; min-width: 0; width: auto; }
 .row > .btn { flex: none; }

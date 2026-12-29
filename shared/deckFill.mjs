@@ -50,8 +50,8 @@ export function fillTarget(items) {
 }
 
 /**
- * 不足分を所持に追加する計画。onlyKeys（normName の集合）を渡すと、その名前の行だけを対象にする
- * （貼り付けで追加した行だけ埋め、もともとあった不足には触れないため）
+ * 不足分を所持に追加する計画（「不足分を所持に追加」ボタン用）。
+ * 追加先は行ごとに fillTarget（枚数のいちばん多い収録違い）。onlyKeys（normName の集合）を渡すと、その名前の行だけを対象にする
  */
 export function planFill(lines, onlyKeys) {
   const out = [];
@@ -65,7 +65,38 @@ export function planFill(lines, onlyKeys) {
   return out;
 }
 
-/** 貼り付け結果の通知文。例:「40枚を追加（うち所持に12枚追加）· 2行は該当なし」 */
-export function importMessage({ added, ownedAdded = 0, missCount = 0 }) {
-  return `${added}枚を追加${ownedAdded ? `（うち所持に${ownedAdded}枚追加）` : ''}${missCount ? ` · ${missCount}行は該当なし` : ''}`;
+/**
+ * 収録違い（cardId）単位の不足。need = このデッキでのその cardId の枚数、
+ * usedElsewhere = ほかの「組んである」デッキでのその cardId の枚数（組みたいデッキの分は差し引かない）、
+ * owned = その cardId の所持枚数。short = max(0, need + usedElsewhere − owned)。
+ * 別の収録違い（同名の別絵柄）の所持・使用は数えない
+ */
+export function cardShortage({ deckId, decks, deckItems, cards }, cardId) {
+  const built = new Set(decks.filter((d) => d.built).map((d) => d.id));
+  let need = 0, usedElsewhere = 0, owned = 0;
+  for (const i of deckItems) {
+    if (i.cardId !== cardId) continue;
+    if (i.deckId === deckId) need += i.count;
+    else if (built.has(i.deckId)) usedElsewhere += i.count;
+  }
+  for (const c of cards) if (c.id === cardId) owned += Math.max(0, Number.isFinite(c.count) ? c.count : 0);
+  return { need, usedElsewhere, owned, short: Math.max(0, need + usedElsewhere - owned) };
+}
+
+/**
+ * 組んであるデッキに収録違い card を delta 枚入れた直後の、自動で所持に足す計画。
+ * 不足は収録違い（cardId）単位（cardShortage）。同名の別絵柄を持っていても、選んだ絵柄が足りなければ足す。
+ * 追加先は選んだ収録違いそのもの。枚数は min(不足, delta)。入れる前から残っていた不足は今回の絵柄に寄せない。
+ * delta <= 0（減らす）なら何もしない。data は書き込み直後の { deckId, decks, deckItems, cards }
+ */
+export function planPickFill(data, card, delta) {
+  if (!(delta > 0)) return [];
+  const { short } = cardShortage(data, card.id);
+  if (short <= 0) return [];
+  return [{ cardId: card.id, name: card.name, add: Math.min(short, delta) }];
+}
+
+/** 貼り付け結果の通知文。例:「40枚を追加 · 2行は該当なし」 */
+export function importMessage({ added, missCount = 0 }) {
+  return `${added}枚を追加${missCount ? ` · ${missCount}行は該当なし` : ''}`;
 }

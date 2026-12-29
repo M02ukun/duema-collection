@@ -25,4 +25,19 @@ export declare function planFill(
   lines: { key: string; short: number; items: { cardId: string; name: string; count: number }[] }[],
   onlyKeys?: Set<string>,
 ): { cardId: string; name: string; add: number }[];
-export declare function importMessage(r: { added: number; ownedAdded?: number; missCount?: number }): string;
+export interface PickFillData {
+  deckId: string;
+  decks: FillDeck[];
+  deckItems: FillDeckItem[];
+  cards: { id: string; count: number }[];
+}
+export declare function cardShortage(
+  data: PickFillData,
+  cardId: string,
+): { need: number; usedElsewhere: number; owned: number; short: number };
+export declare function planPickFill(
+  data: PickFillData,
+  card: { id: string; name: string },
+  delta: number,
+): { cardId: string; name: string; add: number }[];
+export declare function importMessage(r: { added: number; missCount?: number }): string;
