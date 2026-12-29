@@ -10,6 +10,7 @@ import { placeLabel, type Storage } from '../storage';
 import { Places } from './Places';
 import { useSetRelease } from '../setRelease';
 import { usePrices } from '../prices';
+import { keepButtonPosition } from '../scrollAnchor';
 import {
   NO_RARITY, YEAR_ONLY_MONTH, entryPrice, groupEntries, matchesFilters, priceSummary, rarityOptions, releaseOf, releaseYears,
   sortEntries, summarize, toPrintEntries, typeOptions, type Entry, type ReleaseIndex,
@@ -244,9 +245,9 @@ export function CollectionList({ notify, st, cardDb, onOpenPlace }: {
                 {releaseLabel(c.setCode, release)}
               </span>
               <span className="counter">
-                <button onClick={() => bump(c, -1)} aria-label="1枚減らす">−</button>
+                <button onClick={(e) => keepButtonPosition(e.currentTarget, () => void bump(c, -1))} aria-label="1枚減らす">−</button>
                 <b>{c.count}</b>
-                <button className="plus" onClick={() => bump(c, 1)} aria-label="1枚増やす">＋</button>
+                <button className="plus" onClick={(e) => keepButtonPosition(e.currentTarget, () => void bump(c, 1))} aria-label="1枚増やす">＋</button>
               </span>
             </div>
           );
@@ -463,9 +464,9 @@ export function CollectionList({ notify, st, cardDb, onOpenPlace }: {
                 </button>
               ) : (
                 <span className="counter">
-                  <button onClick={() => bump(c, -1)} aria-label="1枚減らす">−</button>
+                  <button onClick={(e) => keepButtonPosition(e.currentTarget, () => void bump(c, -1))} aria-label="1枚減らす">−</button>
                   <b>{c.count}</b>
-                  <button onClick={() => bump(c, 1)} aria-label="1枚増やす">＋</button>
+                  <button onClick={(e) => keepButtonPosition(e.currentTarget, () => void bump(c, 1))} aria-label="1枚増やす">＋</button>
                 </span>
               )}
             </li>,

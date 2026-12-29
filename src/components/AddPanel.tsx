@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { useBackLayer } from '../history';
+import { keepButtonPosition } from '../scrollAnchor';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { changeOwnedCount, db } from '../db';
 import { addMaster, changeBoxItem } from '../storage';
@@ -171,12 +172,11 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
   /**
    * イラストごとの −/＋。0枚になったら所持記録は消える（changeOwnedCount）。
    * 直前バーは lastAdded（公式リストのカード）で表示するので、記録が消えても「所持0枚」と出るだけで壊れない。
-   * 登録で所持数が更新されると再描画・画像の遅延読み込み・同期バナーの出入りで
-   * ブラウザのスクロール位置調整（scroll anchoring）が働き、画面が上へ飛ぶことが
-   * あるため、操作前の位置を覚えて、意図しない移動があれば戻す。
+   * 押したボタンが再描画でずれないよう、位置の保持は呼び出し側の
+   * keepButtonPosition（scrollAnchor.ts）が行う。ここでscrollYを戻すと
+   * ボタン位置の補正と競合するので行わない。
    */
-  async function change(m: MasterCard, delta: number, keepScroll = true) {
-    const y = window.scrollY;
+  async function change(m: MasterCard, delta: number) {
     const n = owned?.get(m.id) ?? 0;
     if (delta > 0) {
       await addMaster(m, delta);
@@ -186,11 +186,6 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
       const next = await changeOwnedCount(m.id, delta);
       if (targetBox) await changeBoxItem(targetBox.id, m, delta, false);
       notify(`${m.name} を減らしました（${next}枚）`);
-    }
-    if (keepScroll) {
-      requestAnimationFrame(() => {
-        if (Math.abs(window.scrollY - y) > 4) window.scrollTo(0, y);
-      });
     }
   }
 
@@ -210,7 +205,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
    * ときは、検索欄の下に出る「もう1枚」ボタンで足せる。
    */
   async function changeFromSearch(m: MasterCard, delta: number) {
-    await change(m, delta, delta < 0 || keepQuery);
+    await change(m, delta);
     if (delta > 0) {
       setLastAdded(m);
       setStripSelId(m.id);
@@ -400,7 +395,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
               }}>
                 <div className="last-added">
                   <span>直前: {lastAdded.name}（{lastAdded.set} {lastAdded.no}）所持{owned?.get(lastAdded.id) ?? 0}枚</span>
-                  <button className="btn small" title="Enterでも追加できます" onClick={() => void changeFromSearch(lastAdded, 1)}>もう1枚 ＋</button>
+                  <button className="btn small" title="Enterでも追加できます" onClick={(e) => keepButtonPosition(e.currentTarget, () => void changeFromSearch(lastAdded, 1))}>もう1枚 ＋</button>
                 </div>
                 {sameNameCards.length > 1 && (
                   <>
@@ -410,7 +405,7 @@ export function AddPanel({ cardDb, lockedSet, setLockedSet, notify, targetBox, o
                         <button key={c.id} type="button"
                           className={`same-name-item${c.id === lastAdded.id ? ' current' : ''}${stripActive && c.id === stripSelCard?.id ? ' kbd-selected' : ''}`}
                           title={`${c.name}（${c.set} ${c.no}）を1枚追加`}
-                          onClick={() => void changeFromSearch(c, 1)}>
+                          onClick={(e) => keepButtonPosition(e.currentTarget, () => void changeFromSearch(c, 1))}>
                           <CardThumb card={c} fallback={<span className="same-name-fallback">{c.set}</span>} />
                           <span className="same-name-set">{c.set}</span>
                           <span className="same-name-count">{owned?.get(c.id) ?? 0}枚</span>

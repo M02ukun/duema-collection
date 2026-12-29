@@ -3,6 +3,7 @@ import type { CardDb, MasterCard } from '../carddb';
 import { CIV_COLORS, type Civilization } from '../types';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
+import { keepButtonPosition } from '../scrollAnchor';
 
 export interface Group {
   name: string;
@@ -67,7 +68,7 @@ export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持
                 const hit = highlight && g.first.has(m.id);
                 return (
                   <div key={m.id} className={`group-card ${hit ? 'hit' : ''} ${n ? 'owned' : ''} ${selectedId === m.id ? 'kbd-selected' : ''}`}>
-                    <button className="cand-card" onClick={() => onChange(m, 1)} title={`${m.name} ${m.set} ${m.no}`}>
+                    <button className="cand-card" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, 1))} title={`${m.name} ${m.set} ${m.no}`}>
                       <CardThumb card={m} big fallback={<CostBadge cost={m.cost} civs={m.civ as Civilization[]} />} />
                       {n > 0 && <span className="grid-count">×{n}</span>}
                     </button>
@@ -75,9 +76,9 @@ export function CardGroups({ groups, cardDb, owned, counts, countLabel = '所持
                       {m.set} {m.no}{m.rarity ? ` ${m.rarity}` : ''}{note ? note(m) : ''}
                     </span>
                     <span className="counter">
-                      <button disabled={!n} onClick={() => onChange(m, -1)} aria-label={`${m.name}（${m.set} ${m.no}）を1枚減らす`}>−</button>
+                      <button disabled={!n} onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, -1))} aria-label={`${m.name}（${m.set} ${m.no}）を1枚減らす`}>−</button>
                       <b>{n}</b>
-                      <button className="plus" onClick={() => onChange(m, 1)} aria-label={`${m.name}（${m.set} ${m.no}）を1枚増やす`}>＋</button>
+                      <button className="plus" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, 1))} aria-label={`${m.name}（${m.set} ${m.no}）を1枚増やす`}>＋</button>
                     </span>
                   </div>
                 );

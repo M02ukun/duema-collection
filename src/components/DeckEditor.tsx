@@ -5,6 +5,7 @@ import { CIVILIZATIONS, CIV_COLORS, type Civilization, type Deck } from '../type
 import { CardThumb } from './AddPanel';
 import { CardGroups } from './CardGroups';
 import { CostBadge } from './CostBadge';
+import { keepButtonPosition } from '../scrollAnchor';
 
 /**
  * デッキを作る画面。上にいまのデッキ（常に見える）、下でカードを探してタップで追加する。
@@ -77,7 +78,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
             {deckCards.map(({ line, item, card }) => {
               const lacking = line.short > 0;
               return (
-                <button key={item.id} className={`deck-cell ${lacking ? 'lacking' : ''}`} onClick={() => onChange(card, -1)}
+                <button key={item.id} className={`deck-cell ${lacking ? 'lacking' : ''}`} onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1))}
                   title={`${card.name}（${card.set} ${card.no}）を1枚減らす`}>
                   <CardThumb card={card} fallback={<CostBadge cost={card.cost} civs={card.civ as Civilization[]} />} />
                   <span className="grid-count">×{item.count}</span>
@@ -110,7 +111,7 @@ export function DeckEditor({ deck, lines, cardDb, st, onChange, pending = 0 }: {
             return (
               <Fragment key={m.id}>
               <div className={`pick-cell ${inDeck ? 'in-deck' : ''}`}>
-                <button className="pick-card" onClick={() => onChange(m, 1)} title={`${m.name}をデッキに1枚追加`}>
+                <button className="pick-card" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(m, 1))} title={`${m.name}をデッキに1枚追加`}>
                   <CardThumb card={m} fallback={<CostBadge cost={m.cost} civs={m.civ as Civilization[]} />} />
                   {inDeck > 0 && <span className="grid-count">×{inDeck}</span>}
                 </button>

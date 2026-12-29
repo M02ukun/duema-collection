@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { keepButtonPosition } from '../scrollAnchor';
 import { addCard, db, putOwnedCard } from '../db';
 import { cardImageUrl, normName, normNo, normSet, type CardDb } from '../carddb';
 import { CARD_TYPES, CIVILIZATIONS, CIV_COLORS, makeCardId, type Card, type Civilization } from '../types';
@@ -230,9 +231,9 @@ export function CardForm({ initial, editing, onSaved, onCancel, cardDb, lockedSe
 export function Counter({ value, onChange, min = 0 }: { value: number; onChange: (n: number) => void; min?: number }) {
   return (
     <span className="counter">
-      <button type="button" onClick={() => onChange(Math.max(min, value - 1))}>−</button>
+      <button type="button" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(Math.max(min, value - 1)))}>−</button>
       <b>{value}</b>
-      <button type="button" onClick={() => onChange(value + 1)}>＋</button>
+      <button type="button" onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(value + 1))}>＋</button>
     </span>
   );
 }

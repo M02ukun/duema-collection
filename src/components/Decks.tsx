@@ -10,6 +10,7 @@ import { newId, type Civilization, type Deck } from '../types';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
 import { DeckEditor } from './DeckEditor';
+import { keepButtonPosition } from '../scrollAnchor';
 import { IconBack, IconChevron, IconDeck } from './Icons';
 
 export function Decks({ cardDb, st, openId, setOpenId, notify, onOpenBox }: {
@@ -299,9 +300,9 @@ function DeckRow({ line: l, cardDb, st, onChange, onOpenBox, built, fillByCard }
           <div key={item.id} className="deck-thumb">
             <CardThumb card={card} fallback={<CostBadge cost={card.cost} civs={card.civ as Civilization[]} />} />
             <span className="counter">
-              <button onClick={() => onChange(card, -1)} aria-label={`${card.name}を1枚減らす`}>−</button>
+              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, -1))} aria-label={`${card.name}を1枚減らす`}>−</button>
               <b>{item.count}</b>
-              <button onClick={() => onChange(card, 1)} aria-label={`${card.name}を1枚増やす`}>＋</button>
+              <button onClick={(e) => keepButtonPosition(e.currentTarget, () => onChange(card, 1))} aria-label={`${card.name}を1枚増やす`}>＋</button>
             </span>
           </div>
         ))}
