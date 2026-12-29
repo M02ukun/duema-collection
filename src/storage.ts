@@ -199,15 +199,17 @@ export function deckPendingFillCount(deckId: string, st: Storage, allNew = false
 }
 
 /**
- * デッキ登録の確定。不足分（収録違い単位）を、デッキで選んだ絵柄そのものとして所持に追加し、
- * デッキを「組んである」にする。allNew のときは既存所持分を差し引かず全枚数を追加する。
+ * デッキ登録の確定。組んであるデッキについて、不足分（収録違い単位）を
+ * デッキで選んだ絵柄そのものとして所持に追加し、所持登録済み（ownedRegistered）にする。
+ * 「組みたい」デッキはまだ実物が無いので何もしない（所持済みにしない）。
+ * allNew（全て新規登録扱い）は所持未登録のデッキでだけ効き、既存所持分を差し引かず全枚数を追加する。
  * 追加した枚数を返す。
  * 書き込み直後のデータベースから計算し直すので、画面の st が古くても二重に足さない。
  */
 export async function confirmDeck(deckId: string, cardDb: CardDb | null, allNew = false): Promise<number> {
   const st = await loadStorage();
   const deck = st.decks.find((d) => d.id === deckId);
-  if (!deck) return 0;
+  if (!deck?.built) return 0;
   let added = 0;
   for (const p of planConfirmFill({ deckId, decks: st.decks, deckItems: st.deckItems, cards: st.cards }, allNew)) {
     const own = st.cards.find((c) => c.id === p.cardId);
@@ -220,7 +222,7 @@ export async function confirmDeck(deckId: string, cardDb: CardDb | null, allNew 
     } else await addMaster(resolveCard(p.cardId, cardDb, st, p.name), p.add);
     added += p.add;
   }
-  await db.decks.update(deckId, { built: true, updatedAt: Date.now() });
+  await db.decks.update(deckId, { ownedRegistered: true, updatedAt: Date.now() });
   return added;
 }
 

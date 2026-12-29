@@ -1,4 +1,4 @@
-export interface FillDeck { id: string; name: string; built: boolean }
+export interface FillDeck { id: string; name: string; built: boolean; ownedRegistered?: boolean }
 export interface FillDeckItem { deckId: string; cardId: string; name: string; count: number }
 
 export interface ComputedDeckLine<I extends FillDeckItem> {

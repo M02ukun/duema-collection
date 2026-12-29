@@ -78,11 +78,17 @@ export interface BoxItem {
   count: number;
 }
 
-/** デッキ。built=true なら現物を組んであり、そのカードはこのデッキの中にある */
+/**
+ * デッキ。built=true なら現物を組んであり、そのカードはこのデッキの中にある。
+ * ownedRegistered=true なら、このデッキの中身を所持カードへ登録済み
+ * （「デッキ登録」の確定で立つ。built とは別に管理し、全て新規登録扱いの二重追加を防ぐ）。
+ * 旧データには無いことがある（undefined = 未登録として扱う）。
+ */
 export interface Deck {
   id: string;
   name: string;
   built: boolean;
+  ownedRegistered?: boolean;
   memo: string;
   createdAt: number;
   updatedAt: number;

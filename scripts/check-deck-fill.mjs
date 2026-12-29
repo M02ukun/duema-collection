@@ -164,10 +164,11 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
   check('所持の壊れた枚数は0扱い', cardShortage(data([item('A', 'X#9', 'カードX', 2)], [{ id: 'X#9', count: NaN }]), 'X#9').short, 2);
 }
 
-// 8b) 全て新規登録扱い（allNew）: 既存所持分を差し引かず、デッキの全枚数を追加する。
+// 8b) 全て新規登録扱い（allNew）: 組んであるデッキを初めて所持登録するとき、
+// 既存所持分を差し引かず、デッキの全枚数を追加する。
 // ストレージ分だけ登録済みで、デッキの中身は未登録の実物、という場合用
 {
-  const decks = [{ id: 'A', name: '新デッキ', built: false }, { id: 'B', name: '赤単', built: true }];
+  const decks = [{ id: 'A', name: '新デッキ', built: true }, { id: 'B', name: '赤単', built: true }];
   const data = (deckItems, cards) => ({ deckId: 'A', decks, deckItems, cards });
   // ユーザーの例: ストレージに1枚登録済み、デッキに3枚 → 通常は2枚だけ新規、全て新規なら3枚
   const ex = data([item('A', 'X#1', 'カードX', 3)], [{ id: 'X#1', count: 1 }]);
@@ -190,10 +191,36 @@ check('所持: 負の枚数は0', owned.get(normName('負')), 0);
     [{ cardId: 'X#1', name: 'カードX', add: 1 }]);
 }
 
-// 9) 組みたいデッキでも不足は見える（確定するまでは所持へ入らない。計算は同じ）
+// 9) 組みたいデッキでも不足は見えるが、所持へは一切追加しない
+// （まだ実物パーツが無いので所持済みにしてはいけない。全て新規登録扱いでも同じ）
 {
-  const lines = computeDeckLines('C', [{ id: 'C', name: '構想中', built: false }], [item('C', 'X#9', 'カードX', 4)], new Map());
+  const decks = [{ id: 'C', name: '構想中', built: false }];
+  const items = [item('C', 'X#9', 'カードX', 4)];
+  const lines = computeDeckLines('C', decks, items, new Map());
   check('組みたいデッキ: 不足4が残る', lines[0].short, 4);
+  check('組みたいデッキ: 確定しても追加なし',
+    planConfirmFill({ deckId: 'C', decks, deckItems: items, cards: [] }), []);
+  check('組みたいデッキ: 全て新規でも追加なし',
+    planConfirmFill({ deckId: 'C', decks, deckItems: items, cards: [] }, true), []);
+}
+
+// 10) 所持登録済み（ownedRegistered）のデッキでは全て新規登録扱いは効かず、不足分のみ追加する。
+// 二重登録の防止は built ではなく ownedRegistered で管理する
+{
+  const decks = [{ id: 'A', name: '登録済みデッキ', built: true, ownedRegistered: true }];
+  const items = [item('A', 'X#1', 'カードX', 3)];
+  // ストレージ1枚 + デッキ3枚を全て新規で登録済みなら所持は4枚。再度確定しても追加なし
+  check('所持登録済み: 全て新規でも追加なし（所持4・デッキ3）',
+    planConfirmFill({ deckId: 'A', decks, deckItems: items, cards: [{ id: 'X#1', count: 4 }] }, true), []);
+  // 後からデッキを増やして不足が出たら、不足分だけ追加される
+  check('所持登録済み: 不足分だけ追加（所持2・デッキ3）',
+    planConfirmFill({ deckId: 'A', decks, deckItems: items, cards: [{ id: 'X#1', count: 2 }] }, true),
+    [{ cardId: 'X#1', name: 'カードX', add: 1 }]);
+  // 所持登録をやり直す（ownedRegistered=false に戻す）と、全て新規が再び効く
+  const reset = [{ id: 'A', name: '登録済みデッキ', built: true, ownedRegistered: false }];
+  check('やり直し後: 全て新規が再び効く',
+    planConfirmFill({ deckId: 'A', decks: reset, deckItems: items, cards: [{ id: 'X#1', count: 4 }] }, true),
+    [{ cardId: 'X#1', name: 'カードX', add: 3 }]);
 }
 
 // 通知文（貼り付け取り込みは所持を増やさない）
