@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { db } from '../db';
-import { normName, type CardDb, type MasterCard } from '../carddb';
-import { changeDeckItem, deckLines, deleteDeck, parseDeckText, placeLabel, resolveCard, type DeckLine, type Storage } from '../storage';
+import { type CardDb, type MasterCard } from '../carddb';
+import { importMessage } from '../../shared/deckFill.mjs';
+import {
+  changeDeckItem, deckLines, deleteDeck, fillDeckShortage, importDeckText, parseDeckText, placeLabel, resolveCard,
+  type DeckLine, type Storage,
+} from '../storage';
 import { newId, type Civilization, type Deck } from '../types';
 import { CardThumb } from './AddPanel';
 import { CostBadge } from './CostBadge';
@@ -17,24 +21,63 @@ export function Decks({ cardDb, st, openId, setOpenId, notify, onOpenBox }: {
   onOpenBox: (id: string) => void;
 }) {
   const [name, setName] = useState('');
+  const [pasting, setPasting] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  /** 丸ごと作ったときに見つからなかった行。開いたデッキの貼り付け欄に引き継ぐ */
+  const [createdMiss, setCreatedMiss] = useState<{ deckId: string; lines: string[] } | null>(null);
   const open = st.decks.find((d) => d.id === openId);
+  const pastedCount = useMemo(() => parseDeckText(text).reduce((s, r) => s + r.count, 0), [text]);
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    const id = newId();
-    const now = Date.now();
-    await db.decks.put({ id, name: name.trim() || `デッキ${st.decks.length + 1}`, built: false, memo: '', createdAt: now, updatedAt: now });
-    setName('');
-    setOpenId(id);
+    const withList = pasting && text.trim() !== '';
+    if (withList && !cardDb) { notify('カードリストの読み込み中です。少し待ってからもう一度'); return; }
+    setBusy(true);
+    try {
+      const id = newId();
+      const now = Date.now();
+      // リストを貼って作るのは「すでに組んであるデッキ」。中身は実物を持っている前提なので、不足分は所持に追加する
+      await db.decks.put({ id, name: name.trim() || `デッキ${st.decks.length + 1}`, built: withList, memo: '', createdAt: now, updatedAt: now });
+      if (withList) {
+        const r = await importDeckText(id, text, cardDb, st, true);
+        notify(importMessage({ added: r.added, ownedAdded: r.ownedAdded, missCount: r.unmatched.length }));
+        setCreatedMiss(r.unmatched.length ? { deckId: id, lines: r.unmatched } : null);
+      } else setCreatedMiss(null);
+      setName('');
+      setText('');
+      setPasting(false);
+      setOpenId(id);
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (open) return <DeckDetail deck={open} cardDb={cardDb} st={st} onBack={() => setOpenId(null)} notify={notify} onOpenBox={onOpenBox} />;
+  if (open) {
+    return <DeckDetail key={open.id} deck={open} cardDb={cardDb} st={st} onBack={() => setOpenId(null)} notify={notify} onOpenBox={onOpenBox}
+      initialMiss={createdMiss?.deckId === open.id ? createdMiss.lines : undefined} />;
+  }
 
   return (
     <>
-      <form className="panel row" onSubmit={create}>
-        <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="新しいデッキの名前" />
-        <button className="btn primary" type="submit">追加</button>
+      <form className="panel" onSubmit={create}>
+        <div className="row nowrap">
+          <input className="grow" value={name} onChange={(e) => setName(e.target.value)} placeholder="新しいデッキの名前" />
+          <button className="btn primary" type="submit" disabled={busy}>{pasting && text.trim() ? '作る' : '追加'}</button>
+        </div>
+        <label className="check">
+          <input type="checkbox" checked={pasting} onChange={(e) => setPasting(e.target.checked)} /> 組んであるデッキをリストから丸ごと登録
+        </label>
+        {pasting && (
+          <>
+            <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)}
+              placeholder={'4 ボルシャック・ドラゴン\n2 ボルメテウス・ホワイト・ドラゴン'} />
+            <p className="hint">
+              「組んである」デッキとして作ります。足りない枚数は所持カードに追加します（すでに持っている分は増やしません）。
+              {pastedCount > 0 && ` いま${pastedCount}枚`}
+            </p>
+          </>
+        )}
       </form>
       {!st.decks.length && <div className="empty-state"><IconDeck />デッキを作ると、足りないカードと置き場所が分かります</div>}
       {st.decks.length > 0 && (
@@ -62,18 +105,24 @@ export function Decks({ cardDb, st, openId, setOpenId, notify, onOpenBox }: {
   );
 }
 
-function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
+function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox, initialMiss }: {
   deck: Deck;
   cardDb: CardDb | null;
   st: Storage;
   onBack: () => void;
   notify: (m: string) => void;
   onOpenBox: (id: string) => void;
+  /** 丸ごと作ったときに見つからなかった行 */
+  initialMiss?: string[];
 }) {
   const [mode, setMode] = useState<'edit' | 'check'>('edit');
-  const [importing, setImporting] = useState(false);
-  const [text, setText] = useState('');
-  const [unmatched, setUnmatched] = useState<string[]>([]);
+  const [importing, setImporting] = useState(!!initialMiss?.length);
+  const [text, setText] = useState(initialMiss?.join('\n') ?? '');
+  const [unmatched, setUnmatched] = useState<string[]>(initialMiss ?? []);
+  /** 貼り付けで足りない分を所持に追加するか。組んであるデッキなら既定でオン */
+  const [fillChoice, setFillChoice] = useState<boolean | null>(null);
+  const fillOwned = fillChoice ?? deck.built;
+  const [busy, setBusy] = useState(false);
   const [onlyShort, setOnlyShort] = useState(false);
   const lines = useMemo(() => deckLines(deck, st).sort((a, b) => {
     const ca = resolveCard(a.items[0].cardId, cardDb, st, a.name).cost ?? 99;
@@ -87,44 +136,28 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
     await changeDeckItem(deck.id, m, d);
   }
 
-  /** 名前からカードを選ぶ。持っているイラストがあればそれ、無ければいちばん新しいもの */
-  function pick(name: string): { id: string; name: string } | null {
-    const n = normName(name);
-    const ownedCards = st.cards.filter((c) => normName(c.name) === n && c.count > 0).sort((a, b) => b.count - a.count);
-    if (ownedCards[0]) return ownedCards[0];
-    if (!cardDb) return null;
-    // sameName は表記ゆれ（半角/全角など）を吸収して引く
-    const official = cardDb.sameName(name)[0];
-    if (official) return official;
-    // ツインパクトの片面の名前だけ書かれている場合。
-    // byName のキーは正規化済みで「 / 」が消えているので、刷の名前（どの表記でも）を面ごとに分けて比べる
-    for (const same of cardDb.byName.values()) {
-      if (same.some((c) => c.name.includes(' / ') && c.name.split(' / ').some((p) => normName(p) === n))) return same[0];
+  async function doImport() {
+    setBusy(true);
+    try {
+      const r = await importDeckText(deck.id, text, cardDb, st, fillOwned);
+      setUnmatched(r.unmatched);
+      notify(importMessage({ added: r.added, ownedAdded: r.ownedAdded, missCount: r.unmatched.length }));
+      if (!r.unmatched.length) { setText(''); setImporting(false); }
+      else setText(r.unmatched.join('\n'));
+    } finally {
+      setBusy(false);
     }
-    return null;
   }
 
-  async function doImport() {
-    const rows = parseDeckText(text);
-    const miss: string[] = [];
-    let added = 0;
-    for (const r of rows) {
-      const c = pick(r.name);
-      if (!c) { miss.push(`${r.count} ${r.name}`); continue; }
-      // 持っているイラストが複数あれば、持っている枚数に合わせて振り分ける
-      const n = normName(c.name);
-      let left = r.count;
-      for (const o of st.cards.filter((x) => normName(x.name) === n && x.count > 0).sort((a, b) => b.count - a.count)) {
-        const k = Math.min(left, o.count);
-        if (k > 0) { await changeDeckItem(deck.id, o, k); left -= k; }
-      }
-      if (left > 0) await changeDeckItem(deck.id, c, left);
-      added += r.count;
+  async function fillShort() {
+    if (!confirm(`不足している${short}枚を所持カードに追加します。実物を持っているときだけ使ってください。`)) return;
+    setBusy(true);
+    try {
+      const n = await fillDeckShortage(deck.id, cardDb);
+      notify(n ? `所持に${n}枚追加しました` : '追加する不足はありませんでした');
+    } finally {
+      setBusy(false);
     }
-    setUnmatched(miss);
-    notify(`${added}枚を追加${miss.length ? ` · ${miss.length}行は該当なし` : ''}`);
-    if (!miss.length) { setText(''); setImporting(false); }
-    else setText(miss.join('\n'));
   }
 
   function copy(s: string, what: string) {
@@ -147,13 +180,22 @@ function DeckDetail({ deck, cardDb, st, onBack, notify, onOpenBox }: {
           <button className={`btn ${importing ? 'primary' : ''}`} onClick={() => setImporting((s) => !s)}>貼り付け</button>
           {total > 0 && <button className="btn" onClick={() => copy(listText, 'デッキリスト')}>コピー</button>}
           {short > 0 && <button className="btn" onClick={() => copy(shortText, '不足リスト')}>不足をコピー</button>}
+          {short > 0 && <button className="btn" onClick={fillShort} disabled={busy}>不足分を所持に追加</button>}
         </div>
         {importing && (
           <div className="stack">
             <textarea rows={8} value={text} onChange={(e) => setText(e.target.value)}
               placeholder={'4 ボルシャック・ドラゴン\n2 ボルメテウス・ホワイト・ドラゴン'} />
-            {unmatched.length > 0 && <p className="error">上の行は見つかりませんでした</p>}
-            <button className="btn primary" onClick={doImport} disabled={!text.trim()}>追加</button>
+            {unmatched.length > 0 && (
+              <div className="error">
+                <p className="error">次の{unmatched.length}行は見つかりませんでした（名前を直して、もう一度追加できます）</p>
+                <ul>{unmatched.map((u, i) => <li key={i}>{u}</li>)}</ul>
+              </div>
+            )}
+            <label className="check">
+              <input type="checkbox" checked={fillOwned} onChange={(e) => setFillChoice(e.target.checked)} /> 足りない分を所持に追加（実物を持っている）
+            </label>
+            <button className="btn primary" onClick={doImport} disabled={!text.trim() || busy}>追加</button>
           </div>
         )}
       </section>

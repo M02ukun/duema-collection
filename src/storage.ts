@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db';
 import { normName, type CardDb, type MasterCard } from './carddb';
 import { addCard } from './db';
+import { computeDeckLines, ownedByNameOf, planFill } from '../shared/deckFill.mjs';
 import { CIVILIZATIONS, type Box, type BoxItem, type Card, type Deck, type DeckItem } from './types';
 
 /** 公式カードリストのカードを、所持カードとして1枚追加する */
@@ -99,21 +100,30 @@ export interface Storage {
 
 /** 箱・デッキ・所持カードをまとめて読み、置き場所を引けるようにする */
 export function useStorage(): Storage | undefined {
-  const raw = useLiveQuery(async () => ({
+  const raw = useLiveQuery(readAll, []);
+  if (!raw) return undefined;
+  return buildStorage(raw.cards, raw.boxes, raw.decks, raw.boxItems, raw.deckItems);
+}
+
+async function readAll() {
+  return {
     cards: await db.cards.toArray(),
     boxes: await db.boxes.orderBy('createdAt').toArray(),
     decks: (await db.decks.orderBy('updatedAt').reverse().toArray()),
     boxItems: await db.boxItems.toArray(),
     deckItems: await db.deckItems.toArray(),
-  }), []);
-  if (!raw) return undefined;
+  };
+}
+
+/** いまのデータベースの中身で Storage を作る（書き込み直後に、画面の再描画を待たずに計算したいとき） */
+export async function loadStorage(): Promise<Storage> {
+  const raw = await readAll();
   return buildStorage(raw.cards, raw.boxes, raw.decks, raw.boxItems, raw.deckItems);
 }
 
 function buildStorage(cards: Card[], boxes: Box[], decks: Deck[], boxItems: BoxItem[], deckItems: DeckItem[]): Storage {
   const owned = new Map(cards.map((c) => [c.id, c.count]));
-  const ownedByName = new Map<string, number>();
-  for (const c of cards) ownedByName.set(normName(c.name), (ownedByName.get(normName(c.name)) ?? 0) + Math.max(0, c.count));
+  const ownedByName = ownedByNameOf(cards);
   const boxName = new Map(boxes.map((b) => [b.id, b.name]));
   const builtDeck = new Map(decks.filter((d) => d.built).map((d) => [d.id, d.name]));
   const byCard = new Map<string, Place[]>();
@@ -157,8 +167,10 @@ export function placeLabel(p: Place) {
   return `${p.name} ${p.count}枚`;
 }
 
-/** デッキの不足を名前ごとに計算する */
+/** デッキの不足を名前ごとに計算する（計算本体は shared/deckFill.mjs） */
 export interface DeckLine {
+  /** normName した名前 */
+  key: string;
   name: string;
   items: DeckItem[];
   need: number;
@@ -171,30 +183,78 @@ export interface DeckLine {
 }
 
 export function deckLines(deck: Deck, st: Storage): DeckLine[] {
-  const items = st.deckItems.filter((i) => i.deckId === deck.id);
-  const groups = new Map<string, DeckItem[]>();
-  for (const it of items) {
-    const k = normName(it.name);
-    groups.set(k, [...(groups.get(k) ?? []), it]);
+  return computeDeckLines(deck.id, st.decks, st.deckItems, st.ownedByName).map((l) => ({
+    ...l,
+    boxes: st.placesOfName(l.name).filter((p) => p.kind === 'box'),
+  }));
+}
+
+/**
+ * デッキの不足分を所持に追加する（組んであるデッキ＝実物を持っている前提）。
+ * 不足は deckLines の short と同じ考え方（ほかの組んであるデッキで使っている分を差し引く）。
+ * 追加先はデッキ項目の収録違い（いちばん枚数の多いもの）。onlyKeys で対象の名前（normName）を絞れる。
+ * 追加した枚数を返す
+ */
+export async function fillDeckShortage(deckId: string, cardDb: CardDb | null, onlyKeys?: Set<string>): Promise<number> {
+  const st = await loadStorage();
+  const deck = st.decks.find((d) => d.id === deckId);
+  if (!deck) return 0;
+  let added = 0;
+  for (const p of planFill(deckLines(deck, st), onlyKeys)) {
+    const own = st.cards.find((c) => c.id === p.cardId);
+    const m = cardDb?.byId.get(p.cardId);
+    if (m) await addMaster(m, p.add);
+    else if (own) {
+      // 手入力のカード。いまの記録をそのまま使って枚数だけ増やす
+      const { count: _count, createdAt: _createdAt, updatedAt: _updatedAt, ...rest } = own;
+      await addCard(rest, p.add);
+    } else await addMaster(resolveCard(p.cardId, cardDb, st, p.name), p.add);
+    added += p.add;
   }
-  const deckName = new Map(st.decks.map((d) => [d.id, d]));
-  return [...groups.entries()].map(([k, its]) => {
-    const need = its.reduce((s, i) => s + i.count, 0);
-    const owned = st.ownedByName.get(k) ?? 0;
-    const used = new Map<string, number>();
-    for (const i of st.deckItems) {
-      if (i.deckId === deck.id || normName(i.name) !== k) continue;
-      const d = deckName.get(i.deckId);
-      if (d?.built) used.set(d.name, (used.get(d.name) ?? 0) + i.count);
+  return added;
+}
+
+/** 名前からカードを選ぶ。持っている収録違いがあればそれ（枚数の多い順）、無ければ公式リストの代表 */
+export function pickCardByName(name: string, cardDb: CardDb | null, st: Storage): { id: string; name: string } | null {
+  const n = normName(name);
+  const ownedCards = st.cards.filter((c) => normName(c.name) === n && c.count > 0).sort((a, b) => b.count - a.count);
+  if (ownedCards[0]) return ownedCards[0];
+  if (!cardDb) return null;
+  // sameName は表記ゆれ（半角/全角など）を吸収して引く
+  const official = cardDb.sameName(name)[0];
+  if (official) return official;
+  // ツインパクトの片面の名前だけ書かれている場合。
+  // byName のキーは正規化済みで「 / 」が消えているので、収録違いの名前（どの表記でも）を面ごとに分けて比べる
+  for (const same of cardDb.byName.values()) {
+    if (same.some((c) => c.name.includes(' / ') && c.name.split(' / ').some((p) => normName(p) === n))) return same[0];
+  }
+  return null;
+}
+
+/**
+ * 貼り付けたデッキリストをデッキに入れる。fillOwned なら、入れた名前の不足分を所持に追加する。
+ * 見つからなかった行は「枚数 名前」の形で unmatched に返す（黙って落とさない）
+ */
+export async function importDeckText(deckId: string, text: string, cardDb: CardDb | null, st: Storage, fillOwned: boolean) {
+  const unmatched: string[] = [];
+  const keys = new Set<string>();
+  let added = 0;
+  for (const r of parseDeckText(text)) {
+    const c = pickCardByName(r.name, cardDb, st);
+    if (!c) { unmatched.push(`${r.count} ${r.name}`); continue; }
+    // 持っている収録違いが複数あれば、持っている枚数に合わせて振り分ける
+    const n = normName(c.name);
+    keys.add(n);
+    let left = r.count;
+    for (const o of st.cards.filter((x) => normName(x.name) === n && x.count > 0).sort((a, b) => b.count - a.count)) {
+      const k = Math.min(left, o.count);
+      if (k > 0) { await changeDeckItem(deckId, o, k); left -= k; }
     }
-    const usedElsewhere = [...used.entries()].map(([name, count]) => ({ name, count }));
-    const available = owned - usedElsewhere.reduce((s, u) => s + u.count, 0);
-    return {
-      name: its[0].name, items: its, need, owned, usedElsewhere, available,
-      short: Math.max(0, need - Math.max(0, available)),
-      boxes: st.placesOfName(its[0].name).filter((p) => p.kind === 'box'),
-    };
-  });
+    if (left > 0) await changeDeckItem(deckId, c, left);
+    added += r.count;
+  }
+  const ownedAdded = fillOwned && keys.size ? await fillDeckShortage(deckId, cardDb, keys) : 0;
+  return { added, ownedAdded, unmatched };
 }
 
 /** 「4 ボルシャック・ドラゴン」「ボルシャック・ドラゴン ×4」のような行を読む */
